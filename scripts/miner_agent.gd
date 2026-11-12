@@ -1,0 +1,432 @@
+class_name MinerAgent
+extends Node3D
+
+signal state_changed
+
+var world: VoxelWorld
+var grid_pos: Vector2i = VoxelWorld.SPAWN_POS
+var facing: int = 1 # 1 = Right (+X), -1 = Left (-X)
+var inventory: Dictionary = {}
+var step_duration: float = 0.16
+
+var _visual_root: Node3D
+var _head_pivot: Node3D
+var _tool_pivot: Node3D
+var _active_tween: Tween
+var _reset_token: int = 0
+
+
+func _ready() -> void:
+	_build_visual_mesh()
+	reset_state(VoxelWorld.SPAWN_POS)
+
+
+func _build_visual_mesh() -> void:
+	_visual_root = Node3D.new()
+	_visual_root.name = "VisualRoot"
+	add_child(_visual_root)
+
+	# Body (Low-poly / whitebox torso)
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(0.56, 0.50, 0.46)
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.95, 0.45, 0.18) # Vibrant orange suit
+	body_mat.roughness = 0.7
+	var body_inst := MeshInstance3D.new()
+	body_inst.mesh = body_mesh
+	body_inst.material_override = body_mat
+	body_inst.position = Vector3(0.0, -0.18, 0.0)
+	_visual_root.add_child(body_inst)
+
+	# Head pivot (rotates slightly toward facing direction)
+	_head_pivot = Node3D.new()
+	_head_pivot.position = Vector3(0.0, 0.24, 0.0)
+	_visual_root.add_child(_head_pivot)
+
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(0.50, 0.38, 0.48)
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(0.98, 0.80, 0.22) # Miner helmet yellow
+	head_mat.roughness = 0.5
+	var head_inst := MeshInstance3D.new()
+	head_inst.mesh = head_mesh
+	head_inst.material_override = head_mat
+	_head_pivot.add_child(head_inst)
+
+	# Visor / Eyes on the +X face of _head_pivot (flipped when facing = -1)
+	var visor_mesh := BoxMesh.new()
+	visor_mesh.size = Vector3(0.08, 0.14, 0.34)
+	var visor_mat := StandardMaterial3D.new()
+	visor_mat.albedo_color = Color(0.12, 0.16, 0.22)
+	visor_mat.emission_enabled = true
+	visor_mat.emission = Color(0.25, 0.85, 1.0)
+	visor_mat.emission_energy_multiplier = 0.6
+	var visor_inst := MeshInstance3D.new()
+	visor_inst.mesh = visor_mesh
+	visor_inst.material_override = visor_mat
+	visor_inst.position = Vector3(0.24, -0.02, 0.0)
+	_head_pivot.add_child(visor_inst)
+
+	# Simple pickaxe/arm indicator
+	_tool_pivot = Node3D.new()
+	_tool_pivot.position = Vector3(0.0, -0.12, 0.28)
+	_visual_root.add_child(_tool_pivot)
+
+	var tool_mesh := BoxMesh.new()
+	tool_mesh.size = Vector3(0.36, 0.10, 0.10)
+	var tool_mat := StandardMaterial3D.new()
+	tool_mat.albedo_color = Color(0.20, 0.86, 0.94)
+	var tool_inst := MeshInstance3D.new()
+	tool_inst.mesh = tool_mesh
+	tool_inst.material_override = tool_mat
+	tool_inst.position = Vector3(0.22, 0.0, 0.0)
+	_tool_pivot.add_child(tool_inst)
+
+
+func _kill_active_tween() -> void:
+	if _active_tween and _active_tween.is_valid():
+		_active_tween.finished.emit()
+		_active_tween.kill()
+	_active_tween = null
+
+
+func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS) -> void:
+	_reset_token += 1
+	_kill_active_tween()
+	grid_pos = spawn_pos
+	facing = 1
+	inventory = {
+		"dirt": 10,
+		"stone": 10,
+		"wood": 5,
+		"iron": 0,
+		"gold": 0,
+		"diamond": 0,
+	}
+	position = Vector3(float(grid_pos.x), float(grid_pos.y), 0.0)
+	if _visual_root:
+		_visual_root.position = Vector3.ZERO
+		_visual_root.scale = Vector3.ONE
+	_update_facing_visual()
+	state_changed.emit()
+
+
+func _update_facing_visual() -> void:
+	if _head_pivot:
+		_head_pivot.scale.x = 1.0 if facing >= 0 else -1.0
+	if _tool_pivot:
+		_tool_pivot.scale.x = 1.0 if facing >= 0 else -1.0
+		_tool_pivot.rotation = Vector3.ZERO
+
+
+func move_left() -> bool:
+	return await _move_horizontal(-1)
+
+
+func move_right() -> bool:
+	return await _move_horizontal(1)
+
+
+func _move_horizontal(dx: int) -> bool:
+	var token: int = _reset_token
+	facing = -1 if dx < 0 else 1
+	_update_facing_visual()
+
+	if world == null:
+		return false
+
+	var target: Vector2i = grid_pos + Vector2i(dx, 0)
+	if not world.is_solid(target):
+		grid_pos = target
+		await _tween_to_grid(grid_pos, step_duration, token)
+		if token != _reset_token:
+			return false
+		await apply_gravity(token)
+		state_changed.emit()
+		return true
+
+	# Auto step-up 1 block if target is solid, target+up is air, and pos+up is air
+	var step_up_target: Vector2i = target + Vector2i(0, 1)
+	var above_current: Vector2i = grid_pos + Vector2i(0, 1)
+	if not world.is_solid(step_up_target) and not world.is_solid(above_current):
+		grid_pos = step_up_target
+		await _tween_step_up(grid_pos, step_duration * 1.2, token)
+		if token != _reset_token:
+			return false
+		state_changed.emit()
+		return true
+
+	# Blocked: bump animation
+	await _tween_bump(Vector3(float(dx) * 0.18, 0.0, 0.0), token)
+	state_changed.emit()
+	return false
+
+
+func jump() -> bool:
+	var token: int = _reset_token
+	if world == null:
+		return false
+
+	var above: Vector2i = grid_pos + Vector2i(0, 1)
+	if world.is_solid(above):
+		await _tween_bump(Vector3(0.0, 0.15, 0.0), token)
+		return false
+
+	# Check if jumping onto a 1-block ledge in front
+	var front: Vector2i = grid_pos + Vector2i(facing, 0)
+	var front_up: Vector2i = grid_pos + Vector2i(facing, 1)
+	if world.is_solid(front) and not world.is_solid(front_up):
+		grid_pos = front_up
+		await _tween_step_up(grid_pos, step_duration * 1.25, token)
+		if token != _reset_token:
+			return false
+		state_changed.emit()
+		return true
+
+	# Vertical hop in place
+	grid_pos = above
+	await _tween_to_grid(grid_pos, step_duration, token)
+	if token != _reset_token:
+		return false
+	await apply_gravity(token)
+	state_changed.emit()
+	return true
+
+
+func mine_left() -> bool:
+	return await _mine_offset(Vector2i(-1, 0))
+
+
+func mine_right() -> bool:
+	return await _mine_offset(Vector2i(1, 0))
+
+
+func mine_up() -> bool:
+	return await _mine_offset(Vector2i(0, 1))
+
+
+func mine_down() -> bool:
+	return await _mine_offset(Vector2i(0, -1))
+
+
+func _mine_offset(offset: Vector2i) -> bool:
+	var token: int = _reset_token
+	if offset.x != 0:
+		facing = -1 if offset.x < 0 else 1
+		_update_facing_visual()
+
+	if world == null:
+		return false
+
+	var target: Vector2i = grid_pos + offset
+	if not world.is_mineable(target):
+		await _tween_bump(Vector3(float(offset.x) * 0.15, float(offset.y) * 0.15, 0.0), token)
+		return false
+
+	var mined_type: String = world.get_block(target)
+	await _tween_mine_strike(offset, target, token)
+	if token != _reset_token:
+		return false
+
+	world.set_block(target, "air")
+	inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
+
+	await apply_gravity(token)
+	state_changed.emit()
+	return true
+
+
+func place_left(block_type: String = "stone") -> bool:
+	return await _place_offset(Vector2i(-1, 0), block_type)
+
+
+func place_right(block_type: String = "stone") -> bool:
+	return await _place_offset(Vector2i(1, 0), block_type)
+
+
+func place_up(block_type: String = "stone") -> bool:
+	return await _place_offset(Vector2i(0, 1), block_type)
+
+
+func place_down(block_type: String = "stone") -> bool:
+	return await _place_offset(Vector2i(0, -1), block_type)
+
+
+func _place_offset(offset: Vector2i, requested_type: String) -> bool:
+	var token: int = _reset_token
+	if offset.x != 0:
+		facing = -1 if offset.x < 0 else 1
+		_update_facing_visual()
+
+	if world == null:
+		return false
+
+	var btype: String = _resolve_place_block_type(requested_type)
+	if btype == "":
+		await _tween_bump(Vector3(0.0, 0.1, 0.0), token)
+		return false
+
+	var target: Vector2i = grid_pos + offset
+
+	# Special Minecraft-style pillar-up behavior when calling place_down() while standing on ground
+	if offset == Vector2i(0, -1) and world.is_solid(target):
+		var above: Vector2i = grid_pos + Vector2i(0, 1)
+		if not world.is_solid(above):
+			var old_pos: Vector2i = grid_pos
+			grid_pos = above
+			await _tween_to_grid(grid_pos, step_duration * 0.9, token)
+			if token != _reset_token:
+				return false
+			world.set_block(old_pos, btype)
+			inventory[btype] = int(inventory.get(btype, 1)) - 1
+			state_changed.emit()
+			return true
+		return false
+
+	if world.is_solid(target) or target == grid_pos:
+		await _tween_bump(Vector3(float(offset.x) * 0.12, float(offset.y) * 0.12, 0.0), token)
+		return false
+
+	if not world.set_block(target, btype):
+		return false
+
+	inventory[btype] = int(inventory.get(btype, 1)) - 1
+	await _tween_place_block(target, token)
+	if token != _reset_token:
+		return false
+
+	await apply_gravity(token)
+	state_changed.emit()
+	return true
+
+
+func _resolve_place_block_type(requested_type: String) -> String:
+	var clean: String = requested_type.strip_edges().to_lower()
+	if clean == "" or clean == "any":
+		for candidate: String in ["stone", "dirt", "wood", "grass", "iron", "gold", "diamond"]:
+			if int(inventory.get(candidate, 0)) > 0:
+				return candidate
+		return ""
+	if not VoxelWorld.BLOCK_COLORS.has(clean) or clean == "bedrock":
+		return ""
+	if int(inventory.get(clean, 0)) <= 0:
+		return ""
+	return clean
+
+
+func inspect_left() -> String:
+	return _inspect_offset(Vector2i(-1, 0))
+
+
+func inspect_right() -> String:
+	return _inspect_offset(Vector2i(1, 0))
+
+
+func inspect_up() -> String:
+	return _inspect_offset(Vector2i(0, 1))
+
+
+func inspect_down() -> String:
+	return _inspect_offset(Vector2i(0, -1))
+
+
+func _inspect_offset(offset: Vector2i) -> String:
+	if world == null:
+		return "air"
+	return world.get_block(grid_pos + offset)
+
+
+func get_pos_dict() -> Dictionary:
+	return {"x": grid_pos.x, "y": grid_pos.y}
+
+
+func get_inventory_dict() -> Dictionary:
+	return inventory.duplicate()
+
+
+func apply_gravity(token: int = -1) -> void:
+	if token == -1:
+		token = _reset_token
+	if world == null:
+		return
+	var safety: int = 0
+	while safety < VoxelWorld.WORLD_HEIGHT:
+		if token != _reset_token:
+			return
+		var below: Vector2i = grid_pos + Vector2i(0, -1)
+		if world.is_solid(below):
+			break
+		grid_pos = below
+		await _tween_to_grid(grid_pos, step_duration * 0.65, token)
+		safety += 1
+
+
+func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
+	var target_world := Vector3(float(target_grid.x), float(target_grid.y), 0.0)
+	if duration <= 0.001 or not is_inside_tree():
+		position = target_world
+		return
+	_kill_active_tween()
+	_active_tween = create_tween()
+	_active_tween.tween_property(self, "position", target_world, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await _active_tween.finished
+	if token == _reset_token:
+		position = target_world
+
+
+func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
+	var target_world := Vector3(float(target_grid.x), float(target_grid.y), 0.0)
+	if duration <= 0.001 or not is_inside_tree():
+		position = target_world
+		return
+	var mid_world := Vector3(position.x, float(target_grid.y) + 0.15, 0.0)
+	_kill_active_tween()
+	_active_tween = create_tween()
+	_active_tween.tween_property(self, "position", mid_world, duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(self, "position", target_world, duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	await _active_tween.finished
+	if token == _reset_token:
+		position = target_world
+
+
+func _tween_bump(bump_vec: Vector3, token: int) -> void:
+	if step_duration <= 0.001 or not is_inside_tree() or _visual_root == null:
+		return
+	_kill_active_tween()
+	_active_tween = create_tween()
+	_active_tween.tween_property(_visual_root, "position", bump_vec, step_duration * 0.35)
+	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.35)
+	await _active_tween.finished
+	if token == _reset_token and _visual_root:
+		_visual_root.position = Vector3.ZERO
+
+
+func _tween_mine_strike(offset: Vector2i, target: Vector2i, token: int) -> void:
+	if step_duration <= 0.001 or not is_inside_tree():
+		return
+	var block_node: MeshInstance3D = world.get_block_node(target) if world else null
+	var nudge := Vector3(float(offset.x) * 0.22, float(offset.y) * 0.22, 0.0)
+	_kill_active_tween()
+	_active_tween = create_tween()
+	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if block_node:
+		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.25, 0.25, 0.25), step_duration * 0.75)
+	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.35)
+	await _active_tween.finished
+	if token == _reset_token and _visual_root:
+		_visual_root.position = Vector3.ZERO
+
+
+func _tween_place_block(target: Vector2i, token: int) -> void:
+	if step_duration <= 0.001 or not is_inside_tree() or world == null:
+		return
+	var block_node: MeshInstance3D = world.get_block_node(target)
+	if block_node == null:
+		return
+	block_node.scale = Vector3(0.2, 0.2, 0.2)
+	_kill_active_tween()
+	_active_tween = create_tween()
+	_active_tween.tween_property(block_node, "scale", Vector3.ONE, step_duration * 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await _active_tween.finished
+	if token == _reset_token and is_instance_valid(block_node):
+		block_node.scale = Vector3.ONE

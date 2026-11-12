@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c8m2q4v6x0p1k"]
+
+[ext_resource type="Script" path="res://scripts/main_poc.gd" id="1_main"]
+
+[node name="MainPoC" type="Node3D"]
+script = ExtResource("1_main")
