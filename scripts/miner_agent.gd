@@ -274,7 +274,7 @@ func _mine_offset(offset: Vector2i) -> bool:
 	if world == null:
 		return false
 
-	var target: Vector2i = grid_pos + offset
+	var target: Vector2i = grid_pos + (Vector2i(0, HEIGHT_BLOCKS) if offset == Vector2i(0, 1) else offset)
 	if not world.is_mineable(target):
 		await _tween_bump(Vector3(float(offset.x) * 0.15, float(offset.y) * 0.15, 0.0), token)
 		return false
@@ -285,6 +285,10 @@ func _mine_offset(offset: Vector2i) -> bool:
 		return false
 
 	world.set_block(target, "air")
+	world.spawn_break_particles(target, mined_type)
+	if mined_type in ["iron", "gold", "diamond", "wood"]:
+		var txt_col: Color = VoxelWorld.BLOCK_COLORS.get(mined_type, Color.WHITE).lightened(0.25)
+		world.spawn_floating_text(target, "+1 " + mined_type.to_upper(), txt_col)
 	inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
 
 	await apply_gravity(token)
@@ -392,7 +396,8 @@ func inspect_down() -> String:
 func _inspect_offset(offset: Vector2i) -> String:
 	if world == null:
 		return "air"
-	return world.get_block(grid_pos + offset)
+	var target: Vector2i = grid_pos + (Vector2i(0, HEIGHT_BLOCKS) if offset == Vector2i(0, 1) else offset)
+	return world.get_block(target)
 
 
 func get_pos_dict() -> Dictionary:
@@ -408,6 +413,7 @@ func apply_gravity(token: int = -1) -> void:
 		token = _reset_token
 	if world == null:
 		return
+	var fell_blocks: int = 0
 	var safety: int = 0
 	while safety < VoxelWorld.WORLD_HEIGHT:
 		if token != _reset_token:
@@ -416,8 +422,19 @@ func apply_gravity(token: int = -1) -> void:
 		if world.is_solid(below):
 			break
 		grid_pos = below
+		fell_blocks += 1
 		await _tween_to_grid(grid_pos, step_duration * 0.75, token)
 		safety += 1
+	if fell_blocks > 0 and token == _reset_token:
+		_play_squash_stretch(Vector3(1.16, 0.84, 1.16), 0.14)
+
+
+func _play_squash_stretch(target_scale: Vector3, duration: float) -> void:
+	if step_duration <= 0.001 or not is_inside_tree() or _visual_root == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(_visual_root, "scale", target_scale, duration * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual_root, "scale", Vector3.ONE, duration * 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _get_anim_speed(base_mult: float = 1.0) -> float:
@@ -478,10 +495,14 @@ func _tween_mine_strike(offset: Vector2i, target: Vector2i, token: int) -> void:
 	var nudge := Vector3(float(offset.x) * 0.22, float(offset.y) * 0.22, 0.0)
 	_kill_active_tween()
 	_active_tween = create_tween()
-	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if block_node:
-		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.25, 0.25, 0.25), step_duration * 0.85)
-	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.45)
+		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.08, 0.08, 0.08), step_duration * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_active_tween.tween_callback(func() -> void:
+			if is_instance_valid(block_node):
+				block_node.visible = false
+		)
+	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.25)
 	await _active_tween.finished
 	if token == _reset_token and _visual_root:
 		_visual_root.position = Vector3.ZERO

@@ -43,12 +43,19 @@ var _title_label: Label
 var _section_labels: Array[Label] = []
 var _hint_label: Label
 var _resize_handle: Label
+var _hover_tooltip: PanelContainer
+var _tooltip_swatch: ColorRect
+var _tooltip_name: Label
+var _tooltip_coords: Label
 
 var _is_running: bool = false
 var _is_collapsed: bool = false
 var _is_dark_mode: bool = true
 var _has_error_state: bool = false
 var _run_session_id: int = 0
+var _executing_line: int = -1 # 0-based line index in CodeEdit
+var _error_line: int = -1     # 0-based line index in CodeEdit
+var _prev_inventory: Dictionary = {}
 
 # Floating window drag & resize state
 const MIN_PANEL_SIZE: Vector2 = Vector2(360, 384)
@@ -120,7 +127,7 @@ const BLOCK_BADGE_COLORS: Dictionary = {
 
 const PRESET_SCRIPTS: Array[Dictionary] = [
 	{
-		"title": "04 / Minerar para Baixo",
+		"title": "01 / Minerar para Baixo",
 		"code": """while(true):
 	var bloco_direita = inspect_right()
 	if bloco_direita not in ["grass", "stone", "dirt", "air", "bedrock"]:
@@ -139,7 +146,7 @@ const PRESET_SCRIPTS: Array[Dictionary] = [
 """
 	},
 	{
-		"title": "05 / Minerar",
+		"title": "02 / Minerar padrão",
 		"code": """unwanted_ores = ["grass", "stone", "dirt", "air", "bedrock"]
 
 def mine_ores():
@@ -162,11 +169,31 @@ while(true):
 	if baixo != "bedrock":
 		mine_down()
 		mine_ores()
-		mine_right()
-		move_right()
+		if inspect_right() not in ["air", "bedrock"]:
+			mine_right()
+		if inspect_right() == "air":
+			move_right()
 		mine_ores()
 	else:
 		break
+"""
+	},
+	{
+		"title": "03 / Voltar para Superficie",
+		"code": """# Sobe ate a superficie cavando o teto e fazendo pilar abaixo dos pes
+func voltar_superficie(altura_base):
+	while get_pos().y < altura_base or (get_pos().y < 36 and inspect_up() != "air"):
+		if inspect_up() != "air":
+			if inspect_up() == "bedrock":
+				print("Atingiu bedrock acima!")
+				break
+			mine_up()
+		if not place_down("any"):
+			print("Sem blocos no inventario ou teto bloqueado!")
+			break
+
+voltar_superficie(29)
+print("Chegou na superficie em:", get_pos())
 """
 	}
 ]
@@ -184,6 +211,7 @@ func _ready() -> void:
 
 	interpreter = MiniScriptInterpreter.new()
 	interpreter.output_printed.connect(_on_script_output)
+	interpreter.line_executed.connect(_on_script_line_executed)
 	interpreter.runtime_error.connect(_on_script_error)
 
 	_load_preset(0)
@@ -373,14 +401,16 @@ func _setup_ui() -> void:
 	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_code_edit.gutters_draw_line_numbers = true
+	_code_edit.gutters_draw_executing_lines = true
 	_code_edit.indent_automatic = true
 	_code_edit.auto_brace_completion_enabled = true
 	_code_edit.add_theme_font_override("font", _font_mono)
 	_code_edit.add_theme_font_size_override("font_size", 14)
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_code_edit.text_changed.connect(func() -> void:
-		if _has_error_state:
+		if _has_error_state or _error_line != -1:
 			_has_error_state = false
+			_clear_code_highlights()
 			_apply_code_edit_styles()
 	)
 	_body_container.add_child(_code_edit)
@@ -612,6 +642,38 @@ func _setup_ui() -> void:
 		cam_hbox.add_child(zbtn)
 		_zoom_btns.append(zbtn)
 
+	# 4. Block Hover Tooltip (follows mouse over 3D world, never blocks input)
+	_hover_tooltip = PanelContainer.new()
+	_hover_tooltip.name = "BlockHoverTooltip"
+	_hover_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tooltip.visible = false
+	ui_root.add_child(_hover_tooltip)
+
+	var tt_hbox := HBoxContainer.new()
+	tt_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tt_hbox.add_theme_constant_override("separation", 8)
+	_hover_tooltip.add_child(tt_hbox)
+
+	_tooltip_swatch = ColorRect.new()
+	_tooltip_swatch.custom_minimum_size = Vector2(12, 12)
+	_tooltip_swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tooltip_swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tt_hbox.add_child(_tooltip_swatch)
+
+	_tooltip_name = Label.new()
+	_tooltip_name.text = "STONE"
+	_tooltip_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_name.add_theme_font_override("font", _font_label)
+	_tooltip_name.add_theme_font_size_override("font_size", 12)
+	tt_hbox.add_child(_tooltip_name)
+
+	_tooltip_coords = Label.new()
+	_tooltip_coords.text = "X: 0  Y: 0"
+	_tooltip_coords.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_coords.add_theme_font_override("font", _font_mono)
+	_tooltip_coords.add_theme_font_size_override("font_size", 11)
+	tt_hbox.add_child(_tooltip_coords)
+
 
 func _attach_tactile_feedback(ctrl: Control) -> void:
 	ctrl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -701,6 +763,12 @@ func _apply_theme() -> void:
 	if _camera_panel:
 		var compact_card := _make_box(p["card_bg"], p["border"], 1, 8, 12, 12, p["shadow"], 12)
 		_camera_panel.add_theme_stylebox_override("panel", compact_card)
+	if _hover_tooltip:
+		_hover_tooltip.add_theme_stylebox_override("panel", _make_box(p["card_bg"], p["border"], 1, 4, 12, 8, p["shadow"], 8))
+	if _tooltip_name:
+		_tooltip_name.add_theme_color_override("font_color", p["text_primary"])
+	if _tooltip_coords:
+		_tooltip_coords.add_theme_color_override("font_color", p["text_secondary"])
 
 	_title_label.add_theme_color_override("font_color", p["text_primary"])
 	_pos_badge.add_theme_color_override("font_color", p["accent"])
@@ -742,7 +810,9 @@ func _apply_code_edit_styles() -> void:
 	_code_edit.add_theme_color_override("font_color", p["text_primary"])
 	_code_edit.add_theme_color_override("line_number_color", p["text_secondary"])
 	_code_edit.add_theme_color_override("caret_color", p["accent"])
+	_code_edit.add_theme_color_override("executing_line_color", p["accent"])
 	_code_edit.add_theme_color_override("selection_color", Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.25))
+	_refresh_line_highlights()
 
 
 func _apply_status_box_style() -> void:
@@ -797,6 +867,7 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 func _load_preset(index: int) -> void:
 	if index >= 0 and index < PRESET_SCRIPTS.size():
 		_has_error_state = false
+		_clear_code_highlights()
 		_code_edit.text = PRESET_SCRIPTS[index]["code"]
 		_apply_code_edit_styles()
 
@@ -965,6 +1036,7 @@ func _on_run_pressed() -> void:
 		interpreter.stop()
 		miner._kill_active_tween()
 		_is_running = false
+		_clear_code_highlights()
 		_run_btn.text = "▶ Run"
 		_style_button(_run_btn, true, false)
 		_set_status("STOPPED", "Execução interrompida pelo usuário.", _get_palette()["warning"], false)
@@ -975,6 +1047,7 @@ func _on_run_pressed() -> void:
 	var my_session: int = _run_session_id
 	_is_running = true
 	_has_error_state = false
+	_clear_code_highlights()
 	_apply_code_edit_styles()
 	_run_btn.text = "PARAR"
 	_style_button(_run_btn, false, true)
@@ -989,9 +1062,11 @@ func _on_run_pressed() -> void:
 	_style_button(_run_btn, true, false)
 
 	if res["ok"]:
+		_clear_code_highlights()
 		if not interpreter.stop_requested:
 			_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
 	else:
+		_set_error_line(int(res["line"]))
 		_set_status("ERROR L%d" % int(res["line"]), String(res["error"]), _get_palette()["danger"], true)
 	_update_miner_info()
 
@@ -1001,11 +1076,13 @@ func _on_reset_pressed() -> void:
 	interpreter.stop()
 	_is_running = false
 	_has_error_state = false
+	_clear_code_highlights()
 	_run_btn.text = "▶ Run"
 	_style_button(_run_btn, true, false)
 	_apply_code_edit_styles()
 	world.reset_world()
 	miner.reset_state(VoxelWorld.SPAWN_POS)
+	_prev_inventory = {}
 	_set_status("READY", "Mapa e Miner restaurados para o estado inicial.", _get_palette()["text_primary"], false)
 	_update_miner_info()
 
@@ -1014,8 +1091,67 @@ func _on_script_output(message: String) -> void:
 	_set_status("OUTPUT", message, _get_palette()["accent"], false)
 
 
+func _on_script_line_executed(line_number: int) -> void:
+	if _code_edit == null:
+		return
+	var line_idx: int = line_number - 1
+	if line_idx < 0 or line_idx >= _code_edit.get_line_count():
+		return
+	_executing_line = line_idx
+	_error_line = -1
+	_refresh_line_highlights()
+	_scroll_code_edit_to_line(line_idx)
+
+
 func _on_script_error(message: String, line_number: int) -> void:
+	_set_error_line(line_number)
 	_set_status("ERROR L%d" % line_number, message, _get_palette()["danger"], true)
+
+
+func _set_error_line(line_number: int) -> void:
+	if _code_edit == null:
+		return
+	var line_idx: int = line_number - 1
+	_executing_line = -1
+	if line_idx >= 0 and line_idx < _code_edit.get_line_count():
+		_error_line = line_idx
+		_scroll_code_edit_to_line(line_idx)
+	else:
+		_error_line = -1
+	_refresh_line_highlights()
+
+
+func _clear_code_highlights() -> void:
+	_executing_line = -1
+	_error_line = -1
+	_refresh_line_highlights()
+
+
+func _refresh_line_highlights() -> void:
+	if _code_edit == null:
+		return
+	var line_count: int = _code_edit.get_line_count()
+	var p: Dictionary = _get_palette()
+	var exec_bg := Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.22 if _is_dark_mode else 0.18)
+	var err_bg := Color(p["danger"].r, p["danger"].g, p["danger"].b, 0.24 if _is_dark_mode else 0.18)
+
+	for i in range(line_count):
+		_code_edit.set_line_as_executing(i, i == _executing_line)
+		if i == _error_line:
+			_code_edit.set_line_background_color(i, err_bg)
+		elif i == _executing_line:
+			_code_edit.set_line_background_color(i, exec_bg)
+		else:
+			_code_edit.set_line_background_color(i, Color(0, 0, 0, 0))
+
+
+func _scroll_code_edit_to_line(line_idx: int) -> void:
+	if _code_edit == null:
+		return
+	var first_vis: int = _code_edit.get_first_visible_line()
+	var last_vis: int = _code_edit.get_last_full_visible_line()
+	if line_idx < first_vis or line_idx > last_vis:
+		_code_edit.scroll_vertical = maxf(0.0, float(line_idx) - 2.0)
 
 
 func _set_status(badge_txt: String, text: String, col: Color, is_error: bool = false) -> void:
@@ -1053,6 +1189,7 @@ func _update_miner_info() -> void:
 	var p: Dictionary = _get_palette()
 	for k: String in ["stone", "dirt", "wood", "iron", "gold", "diamond"]:
 		var count: int = int(miner.inventory.get(k, 0))
+		var prev_count: int = int(_prev_inventory.get(k, 0))
 		var badge_panel := PanelContainer.new()
 		var item_col: Color = BLOCK_BADGE_COLORS.get(k, p["border_strong"])
 		var border_col: Color = item_col if count > 0 else p["border"]
@@ -1067,6 +1204,14 @@ func _update_miner_info() -> void:
 		badge_panel.add_child(lbl)
 		_inventory_flow.add_child(badge_panel)
 
+		if count > prev_count:
+			badge_panel.pivot_offset = badge_panel.get_combined_minimum_size() * 0.5
+			badge_panel.scale = Vector2(1.22, 1.22)
+			var tw := badge_panel.create_tween()
+			tw.tween_property(badge_panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	_prev_inventory = miner.inventory.duplicate()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if camera == null or world == null:
@@ -1074,12 +1219,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		_hovered_grid = camera.screen_to_grid(mm.position)
-		if _hovered_grid.x >= 1 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH - 1 and _hovered_grid.y >= 1 and _hovered_grid.y < VoxelWorld.WORLD_HEIGHT:
-			_hover_cursor.visible = true
-			_hover_cursor.position = world.grid_to_world(_hovered_grid, 0.0)
-		else:
+		if get_viewport().gui_get_hovered_control() != null:
 			_hover_cursor.visible = false
+			if _hover_tooltip:
+				_hover_tooltip.visible = false
+		else:
+			_hovered_grid = camera.screen_to_grid(mm.position)
+			if _hovered_grid.x >= 0 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH and _hovered_grid.y >= 0 and _hovered_grid.y < VoxelWorld.WORLD_HEIGHT:
+				var in_editable_bounds: bool = _hovered_grid.x >= 1 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH - 1 and _hovered_grid.y >= 1
+				_hover_cursor.visible = in_editable_bounds
+				_hover_cursor.position = world.grid_to_world(_hovered_grid, 0.0)
+				_update_hover_tooltip(_hovered_grid, mm.position)
+			else:
+				_hover_cursor.visible = false
+				if _hover_tooltip:
+					_hover_tooltip.visible = false
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -1096,9 +1250,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						world.set_block(click_grid, _selected_brush_block)
 					elif existing != "bedrock":
 						world.set_block(click_grid, "air")
+						world.spawn_break_particles(click_grid, existing)
 						if not _is_running:
 							miner.apply_gravity()
 					_update_miner_info()
+					_update_hover_tooltip(click_grid, mb.position)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
 			var pick_grid: Vector2i = camera.screen_to_grid(mb.position)
 			var picked_block: String = world.get_block(pick_grid)
@@ -1116,3 +1272,29 @@ func _select_brush_block(block_type: String) -> void:
 				_brush_select.select(i)
 				break
 	_set_status("PICK", "Bloco copiado para o pincel: " + block_type.to_upper(), _get_palette()["accent"], false)
+
+
+func _update_hover_tooltip(grid_pos: Vector2i, mouse_pos: Vector2) -> void:
+	if _hover_tooltip == null or world == null:
+		return
+	var btype: String = world.get_block(grid_pos)
+	var p: Dictionary = _get_palette()
+	var swatch_col: Color = VoxelWorld.BLOCK_COLORS.get(btype, p["border_strong"])
+	if btype == "air":
+		swatch_col = Color("#78A7FF")
+	var border_col: Color = BLOCK_BADGE_COLORS.get(btype, p["border_strong"])
+	if btype == "air":
+		border_col = p["border"]
+
+	_tooltip_swatch.color = swatch_col
+	_tooltip_name.text = btype.to_upper()
+	_tooltip_coords.text = "X:%d  Y:%d" % [grid_pos.x, grid_pos.y]
+	_hover_tooltip.add_theme_stylebox_override("panel", _make_box(p["card_bg"], border_col, 1, 4, 12, 8, p["shadow"], 8))
+	_hover_tooltip.visible = true
+	_hover_tooltip.reset_size()
+
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var tt_size: Vector2 = _hover_tooltip.size
+	var tx: float = clampf(mouse_pos.x + 16.0, 8.0, maxf(8.0, vp_size.x - tt_size.x - 16.0))
+	var ty: float = clampf(mouse_pos.y + 16.0, 8.0, maxf(8.0, vp_size.y - tt_size.y - 16.0))
+	_hover_tooltip.position = Vector2(tx, ty)

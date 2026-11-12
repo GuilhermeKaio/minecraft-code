@@ -2,6 +2,7 @@ class_name VoxelWorld
 extends Node3D
 
 signal world_changed
+signal block_broken(pos: Vector2i, block_type: String)
 
 const WORLD_WIDTH: int = 112
 const WORLD_HEIGHT: int = 64
@@ -26,6 +27,8 @@ var _fg_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D
 var _bg_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D
 
 var _cube_mesh: BoxMesh
+var _particle_mesh: BoxMesh
+var _particle_mat: StandardMaterial3D
 var _block_shader: Shader
 var _fg_materials: Dictionary = {}
 var _bg_materials: Dictionary = {}
@@ -50,6 +53,14 @@ func _ready() -> void:
 func _setup_resources() -> void:
 	_cube_mesh = BoxMesh.new()
 	_cube_mesh.size = Vector3(1.0, 1.0, 1.0)
+
+	_particle_mesh = BoxMesh.new()
+	_particle_mesh.size = Vector3(0.18, 0.18, 0.18)
+
+	_particle_mat = StandardMaterial3D.new()
+	_particle_mat.vertex_color_use_as_albedo = true
+	_particle_mat.roughness = 0.85
+	_particle_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 
 	_block_shader = Shader.new()
 	_block_shader.code = """
@@ -108,24 +119,18 @@ void fragment() {
 }
 """
 
-	var dirt_tex: Texture2D = null
-	if ResourceLoader.exists("res://dirt.png"):
-		dirt_tex = load("res://dirt.png") as Texture2D
-
 	for block_type: String in BLOCK_COLORS.keys():
 		var col: Color = BLOCK_COLORS[block_type]
-		var has_tex: bool = (block_type == "dirt" and dirt_tex != null)
+		var has_tex: bool = false
 
 		var fg_mat := ShaderMaterial.new()
 		fg_mat.shader = _block_shader
 		fg_mat.set_shader_parameter("base_color", col)
 		fg_mat.set_shader_parameter("border_color", col.darkened(0.62))
-		fg_mat.set_shader_parameter("border_width", 0.025 if has_tex else 0.045)
+		fg_mat.set_shader_parameter("border_width", 0.045)
 		fg_mat.set_shader_parameter("top_highlight", 0.12 if block_type == "grass" else 0.04)
 		fg_mat.set_shader_parameter("use_texture", has_tex)
 		fg_mat.set_shader_parameter("tex_brightness", 1.0)
-		if has_tex:
-			fg_mat.set_shader_parameter("albedo_tex", dirt_tex)
 		_fg_materials[block_type] = fg_mat
 
 		var bg_col: Color = col.darkened(0.55)
@@ -133,12 +138,10 @@ void fragment() {
 		bg_mat.shader = _block_shader
 		bg_mat.set_shader_parameter("base_color", bg_col)
 		bg_mat.set_shader_parameter("border_color", bg_col.darkened(0.45))
-		bg_mat.set_shader_parameter("border_width", 0.02 if has_tex else 0.04)
+		bg_mat.set_shader_parameter("border_width", 0.04)
 		bg_mat.set_shader_parameter("top_highlight", 0.0)
 		bg_mat.set_shader_parameter("use_texture", has_tex)
 		bg_mat.set_shader_parameter("tex_brightness", 0.45)
-		if has_tex:
-			bg_mat.set_shader_parameter("albedo_tex", dirt_tex)
 		_bg_materials[block_type] = bg_mat
 
 
@@ -371,3 +374,54 @@ func grid_to_world(pos: Vector2i, z: float = 0.0) -> Vector3:
 
 func world_to_grid(world_pos: Vector3) -> Vector2i:
 	return Vector2i(roundi(world_pos.x), roundi(world_pos.y))
+
+
+func spawn_break_particles(pos: Vector2i, block_type: String) -> void:
+	if not is_inside_tree() or block_type == "air":
+		return
+	block_broken.emit(pos, block_type)
+	var col: Color = BLOCK_COLORS.get(block_type, Color(0.6, 0.6, 0.6))
+	var particles := CPUParticles3D.new()
+	particles.mesh = _particle_mesh
+	particles.material_override = _particle_mat
+	particles.position = grid_to_world(pos, 0.1)
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.amount = 12
+	particles.lifetime = 0.45
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	particles.emission_box_extents = Vector3(0.32, 0.32, 0.32)
+	particles.direction = Vector3(0.0, 1.0, 0.35)
+	particles.spread = 115.0
+	particles.initial_velocity_min = 2.4
+	particles.initial_velocity_max = 4.8
+	particles.gravity = Vector3(0.0, -14.0, 0.0)
+	particles.scale_amount_min = 0.65
+	particles.scale_amount_max = 1.15
+	particles.color = col
+	add_child(particles)
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)
+
+
+func spawn_floating_text(pos: Vector2i, text_str: String, col: Color) -> void:
+	if not is_inside_tree():
+		return
+	var lbl := Label3D.new()
+	lbl.text = text_str
+	lbl.position = grid_to_world(pos, 0.65)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 44
+	lbl.pixel_size = 0.0085
+	lbl.outline_size = 10
+	lbl.modulate = col
+	lbl.outline_modulate = Color(0.05, 0.06, 0.08, 1.0)
+	add_child(lbl)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 0.95, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(lbl, "outline_modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(lbl.queue_free)
