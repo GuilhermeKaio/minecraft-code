@@ -3,13 +3,18 @@ extends Node3D
 
 signal state_changed
 
+const HEIGHT_BLOCKS: int = 2
+const BASE_STEP_DURATION: float = 0.42
+
 var world: VoxelWorld
 var grid_pos: Vector2i = VoxelWorld.SPAWN_POS
 var facing: int = 1 # 1 = Right (+X), -1 = Left (-X)
 var inventory: Dictionary = {}
-var step_duration: float = 0.16
+var step_duration: float = BASE_STEP_DURATION
 
 var _visual_root: Node3D
+var _character_model: Node3D
+var _anim_player: AnimationPlayer
 var _head_pivot: Node3D
 var _tool_pivot: Node3D
 var _active_tween: Tween
@@ -26,7 +31,21 @@ func _build_visual_mesh() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	# Body (Low-poly / whitebox torso)
+	if ResourceLoader.exists("res://assets/characters/character-b.glb"):
+		var char_scene: PackedScene = load("res://assets/characters/character-b.glb") as PackedScene
+		if char_scene != null:
+			_character_model = char_scene.instantiate() as Node3D
+			_character_model.name = "CharacterModel"
+			# The Kenney character is ~2.0 units tall with feet at Y = 0.0.
+			# Scale to 0.5 so it fits nicely with feet at the bottom of the cell (Y = -0.5).
+			_character_model.scale = Vector3(0.5, 0.5, 0.5)
+			_character_model.position = Vector3(0.0, -0.5, 0.0)
+			_visual_root.add_child(_character_model)
+			_anim_player = _find_animation_player(_character_model)
+			_play_anim("idle")
+			return
+
+	# Fallback procedural whitebox mesh if model is missing
 	var body_mesh := BoxMesh.new()
 	body_mesh.size = Vector3(0.56, 0.50, 0.46)
 	var body_mat := StandardMaterial3D.new()
@@ -83,6 +102,28 @@ func _build_visual_mesh() -> void:
 	_tool_pivot.add_child(tool_inst)
 
 
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child: Node in node.get_children():
+		var found: AnimationPlayer = _find_animation_player(child)
+		if found != null:
+			return found
+	return null
+
+
+func _play_anim(anim_name: String, custom_speed: float = 1.0) -> void:
+	if _anim_player == null:
+		return
+	if _anim_player.has_animation(anim_name):
+		if _anim_player.current_animation != anim_name or not _anim_player.is_playing():
+			_anim_player.play(anim_name, 0.1, custom_speed)
+	elif _anim_player.has_animation("default/" + anim_name):
+		var full_name: String = "default/" + anim_name
+		if _anim_player.current_animation != full_name or not _anim_player.is_playing():
+			_anim_player.play(full_name, 0.1, custom_speed)
+
+
 func _kill_active_tween() -> void:
 	if _active_tween and _active_tween.is_valid():
 		_active_tween.finished.emit()
@@ -108,15 +149,29 @@ func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS) -> void:
 		_visual_root.position = Vector3.ZERO
 		_visual_root.scale = Vector3.ONE
 	_update_facing_visual()
+	_play_anim("idle")
 	state_changed.emit()
 
 
 func _update_facing_visual() -> void:
+	if _character_model:
+		# Kenney GLB models face +Z by default; rotate +90 deg around Y to face +X (Right) and -90 deg to face -X (Left)
+		_character_model.rotation_degrees.y = 90.0 if facing >= 0 else -90.0
 	if _head_pivot:
 		_head_pivot.scale.x = 1.0 if facing >= 0 else -1.0
 	if _tool_pivot:
 		_tool_pivot.scale.x = 1.0 if facing >= 0 else -1.0
 		_tool_pivot.rotation = Vector3.ZERO
+
+
+func occupies_cell(cell: Vector2i) -> bool:
+	return cell == grid_pos or cell == grid_pos + Vector2i(0, 1)
+
+
+func _can_occupy(foot_pos: Vector2i) -> bool:
+	if world == null:
+		return false
+	return not world.is_solid(foot_pos) and not world.is_solid(foot_pos + Vector2i(0, 1))
 
 
 func move_left() -> bool:
@@ -136,7 +191,8 @@ func _move_horizontal(dx: int) -> bool:
 		return false
 
 	var target: Vector2i = grid_pos + Vector2i(dx, 0)
-	if not world.is_solid(target):
+	# Require both foot level (target) and head level (target + (0, 1)) to be free
+	if _can_occupy(target):
 		grid_pos = target
 		await _tween_to_grid(grid_pos, step_duration, token)
 		if token != _reset_token:
@@ -145,10 +201,10 @@ func _move_horizontal(dx: int) -> bool:
 		state_changed.emit()
 		return true
 
-	# Auto step-up 1 block if target is solid, target+up is air, and pos+up is air
+	# Auto step-up 1 block if target foot is solid, both cells of step_up_target are free, and space above current head is free
 	var step_up_target: Vector2i = target + Vector2i(0, 1)
-	var above_current: Vector2i = grid_pos + Vector2i(0, 1)
-	if not world.is_solid(step_up_target) and not world.is_solid(above_current):
+	var above_head: Vector2i = grid_pos + Vector2i(0, HEIGHT_BLOCKS)
+	if world.is_solid(target) and _can_occupy(step_up_target) and not world.is_solid(above_head):
 		grid_pos = step_up_target
 		await _tween_step_up(grid_pos, step_duration * 1.2, token)
 		if token != _reset_token:
@@ -167,15 +223,15 @@ func jump() -> bool:
 	if world == null:
 		return false
 
-	var above: Vector2i = grid_pos + Vector2i(0, 1)
-	if world.is_solid(above):
+	var above_head: Vector2i = grid_pos + Vector2i(0, HEIGHT_BLOCKS)
+	if world.is_solid(above_head):
 		await _tween_bump(Vector3(0.0, 0.15, 0.0), token)
 		return false
 
-	# Check if jumping onto a 1-block ledge in front
+	# Check if jumping onto a 1-block ledge in front (requires 2-block clearance on ledge)
 	var front: Vector2i = grid_pos + Vector2i(facing, 0)
 	var front_up: Vector2i = grid_pos + Vector2i(facing, 1)
-	if world.is_solid(front) and not world.is_solid(front_up):
+	if world.is_solid(front) and _can_occupy(front_up):
 		grid_pos = front_up
 		await _tween_step_up(grid_pos, step_duration * 1.25, token)
 		if token != _reset_token:
@@ -184,7 +240,7 @@ func jump() -> bool:
 		return true
 
 	# Vertical hop in place
-	grid_pos = above
+	grid_pos = grid_pos + Vector2i(0, 1)
 	await _tween_to_grid(grid_pos, step_duration, token)
 	if token != _reset_token:
 		return false
@@ -270,10 +326,10 @@ func _place_offset(offset: Vector2i, requested_type: String) -> bool:
 
 	# Special Minecraft-style pillar-up behavior when calling place_down() while standing on ground
 	if offset == Vector2i(0, -1) and world.is_solid(target):
-		var above: Vector2i = grid_pos + Vector2i(0, 1)
-		if not world.is_solid(above):
+		var above_head: Vector2i = grid_pos + Vector2i(0, HEIGHT_BLOCKS)
+		if not world.is_solid(above_head):
 			var old_pos: Vector2i = grid_pos
-			grid_pos = above
+			grid_pos = grid_pos + Vector2i(0, 1)
 			await _tween_to_grid(grid_pos, step_duration * 0.9, token)
 			if token != _reset_token:
 				return false
@@ -283,7 +339,10 @@ func _place_offset(offset: Vector2i, requested_type: String) -> bool:
 			return true
 		return false
 
-	if world.is_solid(target) or target == grid_pos:
+	if offset == Vector2i(0, 1):
+		target = grid_pos + Vector2i(0, HEIGHT_BLOCKS)
+
+	if world.is_solid(target) or occupies_cell(target):
 		await _tween_bump(Vector3(float(offset.x) * 0.12, float(offset.y) * 0.12, 0.0), token)
 		return false
 
@@ -357,8 +416,12 @@ func apply_gravity(token: int = -1) -> void:
 		if world.is_solid(below):
 			break
 		grid_pos = below
-		await _tween_to_grid(grid_pos, step_duration * 0.65, token)
+		await _tween_to_grid(grid_pos, step_duration * 0.75, token)
 		safety += 1
+
+
+func _get_anim_speed(base_mult: float = 1.0) -> float:
+	return clampf((BASE_STEP_DURATION / maxf(step_duration, 0.01)) * base_mult, 0.4, 3.5)
 
 
 func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
@@ -366,12 +429,14 @@ func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
 	if duration <= 0.001 or not is_inside_tree():
 		position = target_world
 		return
+	_play_anim("walk", _get_anim_speed(1.0))
 	_kill_active_tween()
 	_active_tween = create_tween()
 	_active_tween.tween_property(self, "position", target_world, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	if token == _reset_token:
 		position = target_world
+		_play_anim("idle")
 
 
 func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
@@ -379,6 +444,7 @@ func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
 	if duration <= 0.001 or not is_inside_tree():
 		position = target_world
 		return
+	_play_anim("walk", _get_anim_speed(1.0))
 	var mid_world := Vector3(position.x, float(target_grid.y) + 0.15, 0.0)
 	_kill_active_tween()
 	_active_tween = create_tween()
@@ -387,34 +453,39 @@ func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
 	await _active_tween.finished
 	if token == _reset_token:
 		position = target_world
+		_play_anim("idle")
 
 
 func _tween_bump(bump_vec: Vector3, token: int) -> void:
 	if step_duration <= 0.001 or not is_inside_tree() or _visual_root == null:
 		return
+	_play_anim("emote-no", _get_anim_speed(1.0))
 	_kill_active_tween()
 	_active_tween = create_tween()
-	_active_tween.tween_property(_visual_root, "position", bump_vec, step_duration * 0.35)
-	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.35)
+	_active_tween.tween_property(_visual_root, "position", bump_vec, step_duration * 0.45)
+	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.45)
 	await _active_tween.finished
 	if token == _reset_token and _visual_root:
 		_visual_root.position = Vector3.ZERO
+		_play_anim("idle")
 
 
 func _tween_mine_strike(offset: Vector2i, target: Vector2i, token: int) -> void:
 	if step_duration <= 0.001 or not is_inside_tree():
 		return
+	_play_anim("attack-melee-right", _get_anim_speed(1.1))
 	var block_node: MeshInstance3D = world.get_block_node(target) if world else null
 	var nudge := Vector3(float(offset.x) * 0.22, float(offset.y) * 0.22, 0.0)
 	_kill_active_tween()
 	_active_tween = create_tween()
-	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if block_node:
-		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.25, 0.25, 0.25), step_duration * 0.75)
-	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.35)
+		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.25, 0.25, 0.25), step_duration * 0.85)
+	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.45)
 	await _active_tween.finished
 	if token == _reset_token and _visual_root:
 		_visual_root.position = Vector3.ZERO
+		_play_anim("idle")
 
 
 func _tween_place_block(target: Vector2i, token: int) -> void:
@@ -423,10 +494,12 @@ func _tween_place_block(target: Vector2i, token: int) -> void:
 	var block_node: MeshInstance3D = world.get_block_node(target)
 	if block_node == null:
 		return
+	_play_anim("interact-right", _get_anim_speed(1.1))
 	block_node.scale = Vector3(0.2, 0.2, 0.2)
 	_kill_active_tween()
 	_active_tween = create_tween()
-	_active_tween.tween_property(block_node, "scale", Vector3.ONE, step_duration * 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_active_tween.tween_property(block_node, "scale", Vector3.ONE, step_duration * 0.85).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	if token == _reset_token and is_instance_valid(block_node):
 		block_node.scale = Vector3.ONE
+		_play_anim("idle")

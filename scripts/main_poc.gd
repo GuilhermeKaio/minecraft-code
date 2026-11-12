@@ -120,67 +120,6 @@ const BLOCK_BADGE_COLORS: Dictionary = {
 
 const PRESET_SCRIPTS: Array[Dictionary] = [
 	{
-		"title": "01 / Sensores, Minerar e Ponte",
-		"code": """# Move ate a borda do buraco (x = 7), limpando a madeira no caminho
-for passo in 4:
-	if inspect_right() != "air":
-		print("Minerando obstaculo:", inspect_right())
-		mine_right()
-	move_right()
-
-# Constroi uma ponte/rampa de 3 blocos sobre o buraco (x = 8..10)
-for p in 3:
-	place_right("stone")
-	move_right()
-
-# Desce no terreno firme do outro lado (x = 11..12)
-move_right(2)
-print("Chegou do outro lado em:", get_pos())
-"""
-	},
-	{
-		"title": "02 / Escavar Veio de Ouro",
-		"code": """# Vai ate x = 5 e escava para baixo procurando ouro
-move_right(2)
-
-for prof in 4:
-	baixo = inspect_down()
-	print("Bloco abaixo:", baixo)
-	if baixo != "bedrock":
-		mine_down()
-
-# Inspeciona os lados no fundo da mina
-if inspect_right() != "air":
-	print("Encontrou a direita:", inspect_right())
-	mine_right()
-
-print("Inventario final:", get_inventory())
-"""
-	},
-	{
-		"title": "03 / Funcoes + Pilar para o Topo",
-		"code": """# Define uma funcao reutilizavel para limpar caminho a direita
-func avancar_limpando(passos):
-	for i in passos:
-		while inspect_right() != "air":
-			mine_right()
-		move_right()
-
-# Usa a funcao para atravessar e subir no plato
-avancar_limpando(4)
-
-# Sobe fazendo um pilar de blocos embaixo (estilo Minecraft)
-for h in 2:
-	place_down("wood")
-
-if inspect_up() != "air":
-	print("Coletando bloco acima:", inspect_up())
-	mine_up()
-
-print("Posicao final:", get_pos())
-"""
-	},
-	{
 		"title": "04 / Minerar para Baixo",
 		"code": """while(true):
 	var bloco_direita = inspect_right()
@@ -195,6 +134,37 @@ print("Posicao final:", get_pos())
 	print("Bloco abaixo:", baixo)
 	if baixo != "bedrock":
 		mine_down()
+	else:
+		break
+"""
+	},
+	{
+		"title": "05 / Minerar",
+		"code": """unwanted_ores = ["grass", "stone", "dirt", "air", "bedrock"]
+
+def mine_ores():
+	block_left = inspect_left()
+	if block_left not in unwanted_ores:
+		mine_left()
+	block_right = inspect_right()
+	if block_right not in unwanted_ores:
+		mine_right()
+	block_up = inspect_up()
+	if block_up not in unwanted_ores:
+		mine_up()
+	block_down = inspect_down()
+	if block_down not in unwanted_ores:
+		mine_down()
+		mine_ores()
+
+while(true):
+	baixo = inspect_down()
+	if baixo != "bedrock":
+		mine_down()
+		mine_ores()
+		mine_right()
+		move_right()
+		mine_ores()
 	else:
 		break
 """
@@ -864,7 +834,7 @@ func _update_zoom_buttons_style() -> void:
 func _on_speed_preset_pressed(index: int) -> void:
 	if index >= 0 and index < SPEED_PRESET_VALUES.size() and miner:
 		_active_speed_idx = index
-		miner.step_duration = 0.16 / SPEED_PRESET_VALUES[index]
+		miner.step_duration = MinerAgent.BASE_STEP_DURATION / SPEED_PRESET_VALUES[index]
 		_update_speed_buttons_style()
 
 
@@ -1120,7 +1090,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 			var click_grid: Vector2i = camera.screen_to_grid(mb.position)
 			if click_grid.x >= 1 and click_grid.x < VoxelWorld.WORLD_WIDTH - 1 and click_grid.y >= 1 and click_grid.y < VoxelWorld.WORLD_HEIGHT:
-				if click_grid != miner.grid_pos:
+				if not miner.occupies_cell(click_grid):
 					var existing: String = world.get_block(click_grid)
 					if existing == "air":
 						world.set_block(click_grid, _selected_brush_block)
