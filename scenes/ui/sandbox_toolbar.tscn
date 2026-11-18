@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://dytw5eeqlloss"]
+
+[node name="SandboxToolbar" type="PanelContainer" unique_id=26576801]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -488.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = 112.0
+grow_horizontal = 0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1295103050]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="VBoxContainer" unique_id=166563596]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BrushLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=1763517618]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "BLOCO DO PINCEL"
+
+[node name="BrushSelect" type="OptionButton" parent="VBoxContainer/TopRow" unique_id=863005420]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+
+[node name="HintLabel" type="Label" parent="VBoxContainer" unique_id=755989669]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "WASD / Botão Dir.: Câmera  •  Scroll: Zoom  •  Esq.: Editar  •  Meio: Copiar Bloco"
+autowrap_mode = 3

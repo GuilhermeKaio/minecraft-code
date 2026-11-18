@@ -1,0 +1,48 @@
+[gd_scene format=3 uid="uid://b5soy6fxqec48"]
+
+[node name="LevelCard" type="PanelContainer" unique_id=879027723]
+size_flags_horizontal = 3
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=296016974]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="VBoxContainer" unique_id=2143897695]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IndexLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=292957529]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "FASE 01"
+
+[node name="ScoreLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=1296590540]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "☆☆☆ PENDENTE"
+
+[node name="TitleLabel" type="Label" parent="VBoxContainer" unique_id=206860171]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "01 / Titulo"
+
+[node name="DescLabel" type="Label" parent="VBoxContainer" unique_id=998768099]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 12
+text = "Objetivo..."
+autowrap_mode = 3
+
+[node name="MetaLabel" type="Label" parent="VBoxContainer" unique_id=713000508]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Meta: <= 20 ações"
+
+[node name="PlayButton" type="Button" parent="VBoxContainer" unique_id=1011517127]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "JOGAR FASE"

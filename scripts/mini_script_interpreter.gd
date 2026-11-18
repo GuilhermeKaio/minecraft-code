@@ -3,6 +3,7 @@ extends RefCounted
 
 signal output_printed(message: String)
 signal line_executed(line_number: int)
+signal active_lines_changed(context_lines: Array[int], action_line: int)
 signal runtime_error(message: String, line_number: int)
 
 const MAX_OPS_WITHOUT_ACTION: int = 2500
@@ -12,6 +13,8 @@ var stop_requested: bool = false
 var _ops_without_action: int = 0
 var _globals: Dictionary = {}
 var _functions: Dictionary = {} # func_name -> Dictionary {params, body, line}
+var _metrics: Dictionary = {}
+var _batch_lines: Array[int] = []
 
 
 class ControlSignal:
@@ -27,6 +30,27 @@ func stop() -> void:
 	stop_requested = true
 
 
+func get_last_metrics() -> Dictionary:
+	return _metrics.duplicate(true)
+
+
+func _reset_metrics(source_code: String) -> void:
+	_metrics = {
+		"effective_lines": _count_effective_lines(source_code),
+		"action_count": 0,
+		"inspect_count": 0,
+		"steps_executed": 0,
+		"ast_counts": {
+			"if": 0,
+			"while": 0,
+			"for": 0,
+			"func_def": 0,
+			"call": 0,
+		},
+		"constructs_used": [],
+	}
+
+
 func execute(source_code: String, target_miner: MinerAgent) -> Dictionary:
 	miner = target_miner
 	stop_requested = false
@@ -35,13 +59,15 @@ func execute(source_code: String, target_miner: MinerAgent) -> Dictionary:
 		"miner": "MINER_OBJECT",
 	}
 	_functions = {}
+	_batch_lines.clear()
+	_reset_metrics(source_code)
 
 	var tokenize_res: Dictionary = _tokenize(source_code)
 	if not tokenize_res["ok"]:
 		var err_msg: String = tokenize_res["error"]
 		var err_line: int = tokenize_res["line"]
 		runtime_error.emit(err_msg, err_line)
-		return {"ok": false, "error": err_msg, "line": err_line}
+		return {"ok": false, "error": err_msg, "line": err_line, "metrics": get_last_metrics()}
 
 	var tokens: Array = tokenize_res["tokens"]
 	var parser := _Parser.new(tokens)
@@ -50,15 +76,18 @@ func execute(source_code: String, target_miner: MinerAgent) -> Dictionary:
 		var err_msg: String = parse_res["error"]
 		var err_line: int = parse_res["line"]
 		runtime_error.emit(err_msg, err_line)
-		return {"ok": false, "error": err_msg, "line": err_line}
+		return {"ok": false, "error": err_msg, "line": err_line, "metrics": get_last_metrics()}
 
 	var ast_body: Array = parse_res["body"]
+	_collect_ast_stats(ast_body)
+
 	var exec_res: Dictionary = await _exec_block(ast_body, _globals)
 	if not exec_res["ok"]:
 		runtime_error.emit(exec_res["error"], exec_res["line"])
+		exec_res["metrics"] = get_last_metrics()
 		return exec_res
 
-	return {"ok": true, "error": "", "line": -1}
+	return {"ok": true, "error": "", "line": -1, "metrics": get_last_metrics()}
 
 
 # ============================================================================
@@ -633,12 +662,88 @@ func _exec_block(stmts: Array, env: Dictionary) -> Dictionary:
 	return {"ok": true, "signal": null, "line": -1}
 
 
+func _count_effective_lines(source: String) -> int:
+	var count: int = 0
+	var lines: PackedStringArray = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed == "" or trimmed.begins_with("#") or trimmed.begins_with("//"):
+			continue
+		count += 1
+	return count
+
+
+func _collect_ast_stats(stmts: Array) -> void:
+	_walk_block_stats(stmts)
+	var counts: Dictionary = _metrics["ast_counts"]
+	var used: Array[String] = []
+	for key: String in ["if", "while", "for", "func_def"]:
+		if int(counts.get(key, 0)) > 0:
+			used.append(key)
+	_metrics["constructs_used"] = used
+
+
+func _walk_block_stats(stmts: Array) -> void:
+	var counts: Dictionary = _metrics["ast_counts"]
+	for stmt: Dictionary in stmts:
+		var kind: String = stmt.get("kind", "")
+		if counts.has(kind):
+			counts[kind] = int(counts[kind]) + 1
+		match kind:
+			"if":
+				_walk_expr_stats(stmt.get("cond"))
+				_walk_block_stats(stmt.get("then", []))
+				for eb: Dictionary in stmt.get("elifs", []):
+					_walk_expr_stats(eb.get("cond"))
+					_walk_block_stats(eb.get("body", []))
+				_walk_block_stats(stmt.get("else", []))
+			"while":
+				_walk_expr_stats(stmt.get("cond"))
+				_walk_block_stats(stmt.get("body", []))
+			"for":
+				_walk_expr_stats(stmt.get("iter"))
+				_walk_block_stats(stmt.get("body", []))
+			"func_def":
+				_walk_block_stats(stmt.get("body", []))
+			"assign", "return", "expr":
+				_walk_expr_stats(stmt.get("expr"))
+
+
+func _walk_expr_stats(expr: Variant) -> void:
+	if typeof(expr) != TYPE_DICTIONARY or expr.is_empty():
+		return
+	var kind: String = expr.get("kind", "")
+	match kind:
+		"call":
+			var counts: Dictionary = _metrics["ast_counts"]
+			counts["call"] = int(counts["call"]) + 1
+			_walk_expr_stats(expr.get("callee"))
+			for arg: Variant in expr.get("args", []):
+				_walk_expr_stats(arg)
+		"binary":
+			_walk_expr_stats(expr.get("left"))
+			_walk_expr_stats(expr.get("right"))
+		"unary":
+			_walk_expr_stats(expr.get("expr"))
+		"index":
+			_walk_expr_stats(expr.get("target"))
+			_walk_expr_stats(expr.get("index"))
+		"member":
+			_walk_expr_stats(expr.get("target"))
+		"list":
+			for item: Variant in expr.get("items", []):
+				_walk_expr_stats(item)
+
+
 func _exec_stmt(stmt: Dictionary, env: Dictionary) -> Dictionary:
 	if stop_requested:
 		return {"ok": true, "signal": ControlSignal.new("return", null), "line": -1}
 
 	var line: int = int(stmt.get("line", 1))
+	if not (line in _batch_lines):
+		_batch_lines.append(line)
 	line_executed.emit(line)
+	_metrics["steps_executed"] = int(_metrics.get("steps_executed", 0)) + 1
 
 	_ops_without_action += 1
 	if _ops_without_action > MAX_OPS_WITHOUT_ACTION:
@@ -919,6 +1024,13 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		return {"ok": true, "value": null, "line": line}
 
 	# 2. Built-in Miner Action Commands (reset infinite-loop counter because they yield)
+	var is_single_action: bool = func_name in ["jump", "mine_left", "mine_right", "mine_up", "mine_down", "place_left", "place_right", "place_up", "place_down"]
+	if is_single_action:
+		_metrics["action_count"] = int(_metrics.get("action_count", 0)) + 1
+		_emit_action_batch(line)
+	elif func_name in ["inspect_left", "inspect_right", "inspect_up", "inspect_down"]:
+		_metrics["inspect_count"] = int(_metrics.get("inspect_count", 0)) + 1
+
 	match func_name:
 		"move_left":
 			_ops_without_action = 0
@@ -927,7 +1039,10 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			for _i in range(steps):
 				if stop_requested or miner == null:
 					break
+				_metrics["action_count"] = int(_metrics.get("action_count", 0)) + 1
+				_emit_action_batch(line)
 				ok_move = await miner.move_left()
+				_batch_lines.clear()
 				if not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
@@ -939,7 +1054,10 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			for _i in range(steps):
 				if stop_requested or miner == null:
 					break
+				_metrics["action_count"] = int(_metrics.get("action_count", 0)) + 1
+				_emit_action_batch(line)
 				ok_move = await miner.move_right()
+				_batch_lines.clear()
 				if not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
@@ -947,50 +1065,59 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"jump":
 			_ops_without_action = 0
 			var res_b: bool = await miner.jump() if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_left":
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_left() if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_right":
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_right() if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_up":
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_up() if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_down":
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_down() if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_left":
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_left(btype) if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_right":
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_right(btype) if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_up":
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_up(btype) if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_down":
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_down(btype) if miner else false
+			_batch_lines.clear()
 			return {"ok": true, "value": res_b, "line": line}
 
 		# 3. Built-in Miner Sensors & State Queries
@@ -1108,6 +1235,12 @@ func _apply_binary_op(op: String, left: Variant, right: Variant, line: int) -> D
 		"error": "Operacao '%s' invalida entre %s e %s na linha %d." % [op, str(left), str(right), line],
 		"line": line
 	}
+
+
+func _emit_action_batch(action_line: int) -> void:
+	if not (action_line in _batch_lines):
+		_batch_lines.append(action_line)
+	active_lines_changed.emit(_batch_lines.duplicate(), action_line)
 
 
 func _is_truthy(v: Variant) -> bool:

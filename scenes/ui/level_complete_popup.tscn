@@ -1,0 +1,162 @@
+[gd_scene format=3 uid="uid://c6n3p8m4v2x1w"]
+
+[ext_resource type="Texture2D" uid="uid://ci8m0w7t3s2jt" path="res://assets/ui/yellow/star.png" id="1_star"]
+[ext_resource type="Texture2D" uid="uid://cn6k0upp2a665" path="res://assets/ui/grey/star_outline_depth.png" id="2_star_empty"]
+[ext_resource type="Texture2D" uid="uid://d17l0ctgise72" path="res://assets/ui/grey/arrow_basic_e.png" id="3_arrow_next"]
+
+[node name="LevelCompletePopup" type="Control" unique_id=1901001001]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1901001002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.1, 0.1, 0.52)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=1901001003]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PopupWrapper" type="Control" parent="CenterContainer" unique_id=1901001004]
+custom_minimum_size = Vector2(420, 430)
+layout_mode = 2
+
+[node name="CardPanel" type="PanelContainer" parent="CenterContainer/PopupWrapper" unique_id=1901001005]
+layout_mode = 0
+offset_top = 54.0
+offset_right = 420.0
+offset_bottom = 382.0
+
+[node name="CardVBox" type="VBoxContainer" parent="CenterContainer/PopupWrapper/CardPanel" unique_id=1901001006]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TopSpacer" type="Control" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=1901001007]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+
+[node name="LevelLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=1901001008]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "FASE 01"
+horizontal_alignment = 1
+
+[node name="RewardBox" type="PanelContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=1901001009]
+custom_minimum_size = Vector2(0, 124)
+layout_mode = 2
+
+[node name="RewardVBox" type="VBoxContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/RewardBox" unique_id=1901001010]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="RewardTitle" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/RewardBox/RewardVBox" unique_id=1901001011]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Sua nota"
+horizontal_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/RewardBox/RewardVBox" unique_id=1901001012]
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "100 PTS"
+horizontal_alignment = 1
+
+[node name="BottomSpacer" type="Control" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=1901001013]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+
+[node name="StarsRow" type="Control" parent="CenterContainer/PopupWrapper" unique_id=1901001014]
+anchors_preset = 0
+offset_right = 420.0
+offset_bottom = 120.0
+mouse_filter = 2
+
+[node name="Star1" type="TextureRect" parent="CenterContainer/PopupWrapper/StarsRow" unique_id=1901001015]
+layout_mode = 0
+offset_left = 62.0
+offset_top = 20.0
+offset_right = 152.0
+offset_bottom = 110.0
+rotation = -0.18
+pivot_offset = Vector2(45, 45)
+mouse_filter = 2
+texture = ExtResource("1_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Star2" type="TextureRect" parent="CenterContainer/PopupWrapper/StarsRow" unique_id=1901001016]
+layout_mode = 0
+offset_left = 154.0
+offset_right = 266.0
+offset_bottom = 112.0
+mouse_filter = 2
+texture = ExtResource("1_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Star3" type="TextureRect" parent="CenterContainer/PopupWrapper/StarsRow" unique_id=1901001017]
+layout_mode = 0
+offset_left = 268.0
+offset_top = 20.0
+offset_right = 358.0
+offset_bottom = 110.0
+rotation = 0.18
+pivot_offset = Vector2(45, 45)
+mouse_filter = 2
+texture = ExtResource("2_star_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ButtonsRow" type="HBoxContainer" parent="CenterContainer/PopupWrapper" unique_id=1901001018]
+layout_mode = 0
+offset_top = 338.0
+offset_right = 420.0
+offset_bottom = 426.0
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="RetryButton" type="Button" parent="CenterContainer/PopupWrapper/ButtonsRow" unique_id=1901001019]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 34
+text = "↻"
+
+[node name="NextButton" type="Button" parent="CenterContainer/PopupWrapper/ButtonsRow" unique_id=1901001020]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="NextIcon" type="TextureRect" parent="CenterContainer/PopupWrapper/ButtonsRow/NextButton" unique_id=1901001021]
+modulate = Color(0.18, 0.18, 0.18, 1)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -16.0
+offset_top = -16.0
+offset_right = 16.0
+offset_bottom = 16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_arrow_next")
+expand_mode = 1
+stretch_mode = 5

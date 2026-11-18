@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_definition.gd" id="1_level_def"]
+
+[resource]
+script = ExtResource("1_level_def")
+level_id = "level_03"
+title = "03 / Ponte sobre o Abismo"
+description = "Objetivo: Construa uma ponte em x=61..63, y=28 e chegue em (64, 29)."
+starter_code = "# Atravesse o buraco colocando blocos a direita e andando sobre eles
+for passo in 4:
+	move_right()
+
+for p in 3:
+	place_right(\"stone\")
+	move_right()
+
+move_right()
+"
+require_target_pos = true
+target_pos = Vector2i(64, 29)
+target_pos_tolerance = 1
+required_placed_blocks = {
+Vector2i(61, 28): "any",
+Vector2i(62, 28): "any",
+Vector2i(63, 28): "any"
+}
+par_actions = 18
+max_actions = 45
+par_lines = 12
+required_constructs = Array[String](["for"])

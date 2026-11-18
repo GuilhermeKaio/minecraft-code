@@ -1,0 +1,73 @@
+[gd_scene format=3 uid="uid://xawvtfusoe8m"]
+
+[node name="LevelSelectOverlay" type="Control" unique_id=337228938]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=181775847]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.6784314)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=126126097]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="ModalPanel" type="PanelContainer" parent="CenterContainer" unique_id=218254999]
+custom_minimum_size = Vector2(784, 520)
+layout_mode = 2
+
+[node name="ModalVBox" type="VBoxContainer" parent="CenterContainer/ModalPanel" unique_id=1579333525]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/ModalPanel/ModalVBox" unique_id=2109563878]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleVBox" type="VBoxContainer" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=1720456680]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow/TitleVBox" unique_id=1763982207]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "SELEÇÃO DE FASES"
+
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow/TitleVBox" unique_id=2074874491]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Escolha um desafio para programar o Miner e conquistar 3 estrelas"
+
+[node name="ProgressLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=786084036]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0 / 0 CONCLUÍDAS"
+vertical_alignment = 1
+
+[node name="CloseButton" type="Button" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=596731565]
+custom_minimum_size = Vector2(88, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "FECHAR"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="CenterContainer/ModalPanel/ModalVBox" unique_id=840218609]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LevelGrid" type="GridContainer" parent="CenterContainer/ModalPanel/ModalVBox/ScrollContainer" unique_id=280535222]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+columns = 2

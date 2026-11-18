@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_definition.gd" id="1_level_def"]
+
+[resource]
+script = ExtResource("1_level_def")
+level_id = "level_02"
+title = "02 / Minerar padrão"
+description = "Objetivo: Colete pelo menos 1 ferro (iron), 1 ouro (gold) e 1 diamante (diamond)."
+starter_code = "unwanted_ores = [\"grass\", \"stone\", \"dirt\", \"air\", \"bedrock\"]
+
+def mine_ores():
+	block_left = inspect_left()
+	if block_left not in unwanted_ores:
+		mine_left()
+	block_right = inspect_right()
+	if block_right not in unwanted_ores:
+		mine_right()
+	block_up = inspect_up()
+	if block_up not in unwanted_ores:
+		mine_up()
+	block_down = inspect_down()
+	if block_down not in unwanted_ores:
+		mine_down()
+		mine_ores()
+
+while(true):
+	baixo = inspect_down()
+	if baixo != \"bedrock\":
+		mine_down()
+		mine_ores()
+		if inspect_right() not in [\"air\", \"bedrock\"]:
+			mine_right()
+		if inspect_right() == \"air\":
+			move_right()
+		mine_ores()
+	else:
+		break
+"
+required_collected_items = {
+"diamond": 1,
+"gold": 1,
+"iron": 1
+}
+par_actions = 85
+max_actions = 200
+par_lines = 28
+required_constructs = Array[String](["while", "if", "func_def"])

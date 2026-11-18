@@ -1,9 +1,36 @@
 extends Node3D
 
+const LEVEL_RESOURCE_PATHS: Array[String] = [
+	"res://levels/level_01.tres",
+	"res://levels/level_02.tres",
+	"res://levels/level_03.tres",
+	"res://levels/level_04.tres",
+]
+
+const LIGHT_THEME: Theme = preload("res://themes/light_theme.tres")
+const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
+const GREY_BTN_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_line.png")
+const GREY_LINE_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_line.png")
+const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_depth_flat.png")
+const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
+const RED_BTN_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_depth_flat.png")
+const RED_FLAT_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_flat.png")
+const YELLOW_LINE_TEX: Texture2D = preload("res://assets/ui/yellow/button_rectangle_line.png")
+const YELLOW_ROUND_LINE_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_depth_line.png")
+const YELLOW_ROUND_LINE_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_line.png")
+const YELLOW_ROUND_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_depth_flat.png")
+const YELLOW_ROUND_FLAT_PRESSED_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_flat.png")
+const STAR_FILLED_TEX: Texture2D = preload("res://assets/ui/yellow/star.png")
+const STAR_EMPTY_TEX: Texture2D = preload("res://assets/ui/grey/star_outline_depth.png")
+const LEVEL_CARD_SCENE: PackedScene = preload("res://scenes/ui/level_card.tscn")
+
+@export var levels: Array[LevelDefinition] = []
+
 var world: VoxelWorld
 var miner: MinerAgent
 var camera: Camera25D
 var interpreter: MiniScriptInterpreter
+var _ui_root: Control
 
 # 3D Hover highlight cursor
 var _hover_cursor: MeshInstance3D
@@ -27,8 +54,25 @@ const SPEED_PRESET_VALUES: Array[float] = [0.5, 1.0, 2.0, 5.0, 10.0]
 const SPEED_PRESET_LABELS: Array[String] = ["0.5X", "1X", "2X", "5X", "10X"]
 var _body_container: VBoxContainer
 var _toggle_btn: Button
-var _theme_btn: Button
 var _preset_select: OptionButton
+var _level_select_btn: Button
+var _level_select_overlay: Control
+var _level_select_backdrop: ColorRect
+var _level_select_panel: PanelContainer
+var _level_select_title: Label
+var _level_select_subtitle: Label
+var _level_select_progress: Label
+var _level_select_close_btn: Button
+var _level_select_grid: GridContainer
+var _level_complete_popup: Control
+var _level_complete_wrapper: Control
+var _level_complete_title: Label
+var _level_complete_reward_title: Label
+var _level_complete_score: Label
+var _level_complete_stars: Array[TextureRect] = []
+var _level_complete_retry_btn: Button
+var _level_complete_next_btn: Button
+var _level_complete_tween: Tween
 var _code_edit: CodeEdit
 var _run_btn: Button
 var _reset_btn: Button
@@ -39,7 +83,6 @@ var _miner_info_label: Label
 var _pos_badge: Label
 var _inventory_flow: HFlowContainer
 var _brush_select: OptionButton
-var _title_label: Label
 var _section_labels: Array[Label] = []
 var _hint_label: Label
 var _resize_handle: Label
@@ -50,12 +93,18 @@ var _tooltip_coords: Label
 
 var _is_running: bool = false
 var _is_collapsed: bool = false
-var _is_dark_mode: bool = true
+var _is_dark_mode: bool = false
 var _has_error_state: bool = false
 var _run_session_id: int = 0
-var _executing_line: int = -1 # 0-based line index in CodeEdit
-var _error_line: int = -1     # 0-based line index in CodeEdit
+var _executing_lines: Array[int] = [] # 0-based line indices in CodeEdit
+var _primary_executing_line: int = -1 # 0-based line index of current animated action
+var _error_line: int = -1             # 0-based line index in CodeEdit
 var _prev_inventory: Dictionary = {}
+var _levels: Array[LevelDefinition] = []
+var _current_level: LevelDefinition
+var _run_start_inventory: Dictionary = {}
+var _level_desc_label: Label
+var _level_results: Dictionary = {} # level_id -> {"score": int, "stars": int}
 
 # Floating window drag & resize state
 const MIN_PANEL_SIZE: Vector2 = Vector2(360, 384)
@@ -206,16 +255,32 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_world_and_miner()
 	_setup_hover_cursor()
+	_setup_levels()
 	_setup_ui()
 	_apply_theme()
 
 	interpreter = MiniScriptInterpreter.new()
 	interpreter.output_printed.connect(_on_script_output)
-	interpreter.line_executed.connect(_on_script_line_executed)
+	interpreter.active_lines_changed.connect(_on_script_active_lines_changed)
 	interpreter.runtime_error.connect(_on_script_error)
 
 	_load_preset(0)
 	_update_miner_info()
+
+
+func _setup_levels() -> void:
+	_levels.clear()
+	if not levels.is_empty():
+		for lvl: LevelDefinition in levels:
+			if lvl != null:
+				_levels.append(lvl)
+		return
+
+	for res_path: String in LEVEL_RESOURCE_PATHS:
+		if ResourceLoader.exists(res_path):
+			var loaded := load(res_path) as LevelDefinition
+			if loaded != null:
+				_levels.append(loaded)
 
 
 func _setup_typography() -> void:
@@ -257,6 +322,8 @@ func _setup_environment() -> void:
 	dir_light.rotation_degrees = Vector3(-42.0, -28.0, 0.0)
 	dir_light.light_energy = 1.15
 	dir_light.shadow_enabled = true
+	dir_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	dir_light.directional_shadow_max_distance = 70.0
 	add_child(dir_light)
 
 	camera = Camera25D.new()
@@ -298,114 +365,38 @@ func _setup_hover_cursor() -> void:
 # ANTI-SLOP UI CONSTRUCTION (Strict 8px Grid, Hierarchy, Tactile Micro-States)
 # ============================================================================
 func _setup_ui() -> void:
-	var canvas := CanvasLayer.new()
-	canvas.name = "UILayer"
-	add_child(canvas)
+	_ui_root = $UILayer/UIRoot
 
-	var ui_root := Control.new()
-	ui_root.name = "UIRoot"
-	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(ui_root)
-
-	# 1. Floating Retractable, Draggable & Resizable Code Panel
-	_floating_panel = PanelContainer.new()
-	_floating_panel.name = "FloatingCodePanel"
-	_floating_panel.position = Vector2(24, 24)
-	_floating_panel.custom_minimum_size = Vector2(MIN_PANEL_SIZE.x, 0)
-	_floating_panel.size = _expanded_panel_size
+	# 1. Floating Code Studio Panel (instanced from res://scenes/ui/code_studio_panel.tscn)
+	_floating_panel = _ui_root.get_node("FloatingCodePanel") as PanelContainer
+	_floating_panel.position = Vector2(24.0, 24.0)
 	_floating_panel.gui_input.connect(_on_floating_panel_gui_input)
-	ui_root.add_child(_floating_panel)
 
-	var root_vbox := VBoxContainer.new()
-	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_vbox.add_theme_constant_override("separation", 12) # 12px compact rhythm
-	_floating_panel.add_child(root_vbox)
+	var header_row := _floating_panel.get_node("RootVBox/HeaderRow") as HBoxContainer
+	var preset_lbl := header_row.get_node("PresetLabel") as Label
+	preset_lbl.gui_input.connect(_on_header_drag_gui_input)
 
-	# Header Row (Drag Handle Area)
-	var header_hbox := HBoxContainer.new()
-	header_hbox.add_theme_constant_override("separation", 8)
-	root_vbox.add_child(header_hbox)
-
-	var title_vbox := VBoxContainer.new()
-	title_vbox.add_theme_constant_override("separation", 4)
-	title_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_vbox.mouse_filter = Control.MOUSE_FILTER_STOP
-	title_vbox.mouse_default_cursor_shape = Control.CURSOR_MOVE
-	title_vbox.gui_input.connect(_on_header_drag_gui_input)
-	header_hbox.add_child(title_vbox)
-
-	_title_label = Label.new()
-	_title_label.text = "⠿ MINER SCRIPT STUDIO"
-	_title_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	_title_label.add_theme_font_override("font", _font_heading)
-	_title_label.add_theme_font_size_override("font_size", 16)
-	title_vbox.add_child(_title_label)
-
-	var subtitle_lbl := Label.new()
-	subtitle_lbl.text = "Arraste o topo para mover • Canto inf. dir. para redimensionar"
-	subtitle_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	subtitle_lbl.add_theme_font_override("font", _font_body)
-	subtitle_lbl.add_theme_font_size_override("font_size", 11)
-	_section_labels.append(subtitle_lbl)
-	title_vbox.add_child(subtitle_lbl)
-
-	_theme_btn = Button.new()
-	_theme_btn.text = "LIGHT"
-	_theme_btn.custom_minimum_size = Vector2(64, 32)
-	_theme_btn.pressed.connect(_on_toggle_theme)
-	_attach_tactile_feedback(_theme_btn)
-	header_hbox.add_child(_theme_btn)
-
-	_toggle_btn = Button.new()
-	_toggle_btn.text = "MINIMIZAR"
-	_toggle_btn.custom_minimum_size = Vector2(96, 32)
-	_toggle_btn.pressed.connect(_on_toggle_collapse)
-	_attach_tactile_feedback(_toggle_btn)
-	header_hbox.add_child(_toggle_btn)
-
-	# Collapsible Body Container
-	_body_container = VBoxContainer.new()
-	_body_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body_container.add_theme_constant_override("separation", 12)
-	root_vbox.add_child(_body_container)
-
-	# Preset Selector Row
-	var preset_hbox := HBoxContainer.new()
-	preset_hbox.add_theme_constant_override("separation", 8)
-	_body_container.add_child(preset_hbox)
-
-	var preset_lbl := Label.new()
-	preset_lbl.text = "PRESET"
-	preset_lbl.add_theme_font_override("font", _font_label)
-	preset_lbl.add_theme_font_size_override("font_size", 12)
-	_section_labels.append(preset_lbl)
-	preset_hbox.add_child(preset_lbl)
-
-	_preset_select = OptionButton.new()
-	_preset_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_preset_select.custom_minimum_size = Vector2(0, 32)
-	_preset_select.add_theme_font_override("font", _font_body)
-	_preset_select.add_theme_font_size_override("font_size", 13)
-	for p: Dictionary in PRESET_SCRIPTS:
-		_preset_select.add_item(p["title"])
+	_preset_select = header_row.get_node("PresetSelect") as OptionButton
+	_preset_select.add_theme_icon_override("arrow", ImageTexture.new())
+	_preset_select.clear()
+	for lvl: LevelDefinition in _levels:
+		_preset_select.add_item(lvl.title)
 	_preset_select.item_selected.connect(_load_preset)
 	_attach_tactile_feedback(_preset_select)
-	preset_hbox.add_child(_preset_select)
 
-	# Code Editor Input Field (dynamically expands with panel resize)
-	_code_edit = CodeEdit.new()
-	_code_edit.custom_minimum_size = Vector2(320, 144)
-	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_code_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_code_edit.gutters_draw_line_numbers = true
-	_code_edit.gutters_draw_executing_lines = true
-	_code_edit.indent_automatic = true
-	_code_edit.auto_brace_completion_enabled = true
-	_code_edit.add_theme_font_override("font", _font_mono)
-	_code_edit.add_theme_font_size_override("font_size", 14)
+	_level_select_btn = header_row.get_node("LevelSelectButton") as Button
+	_level_select_btn.pressed.connect(_open_level_select)
+	_attach_tactile_feedback(_level_select_btn)
+
+	_toggle_btn = header_row.get_node("ToggleButton") as Button
+	_toggle_btn.pressed.connect(_on_toggle_collapse)
+	_attach_tactile_feedback(_toggle_btn)
+
+	_body_container = _floating_panel.get_node("RootVBox/BodyContainer") as VBoxContainer
+
+	_level_desc_label = _body_container.get_node("LevelDescLabel") as Label
+
+	_code_edit = _body_container.get_node("CodeEdit") as CodeEdit
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_code_edit.text_changed.connect(func() -> void:
 		if _has_error_state or _error_line != -1:
@@ -413,266 +404,97 @@ func _setup_ui() -> void:
 			_clear_code_highlights()
 			_apply_code_edit_styles()
 	)
-	_body_container.add_child(_code_edit)
 
-	# Action Controls Row (40px height = 8px * 5, 12px gap)
-	var btn_hbox := HBoxContainer.new()
-	btn_hbox.add_theme_constant_override("separation", 12)
-	_body_container.add_child(btn_hbox)
-
-	_run_btn = Button.new()
-	_run_btn.text = "▶ Run"
-	_run_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_run_btn.custom_minimum_size = Vector2(0, 40)
-	_run_btn.add_theme_font_override("font", _font_label)
-	_run_btn.add_theme_font_size_override("font_size", 14)
+	_run_btn = _body_container.get_node("ActionRow/RunButton") as Button
 	_run_btn.pressed.connect(_on_run_pressed)
 	_attach_tactile_feedback(_run_btn)
-	btn_hbox.add_child(_run_btn)
 
-	_reset_btn = Button.new()
-	_reset_btn.text = "RESETAR MAPA"
-	_reset_btn.custom_minimum_size = Vector2(144, 40)
-	_reset_btn.add_theme_font_override("font", _font_label)
-	_reset_btn.add_theme_font_size_override("font_size", 13)
+	_reset_btn = _body_container.get_node("ActionRow/ResetButton") as Button
 	_reset_btn.pressed.connect(_on_reset_pressed)
 	_attach_tactile_feedback(_reset_btn)
-	btn_hbox.add_child(_reset_btn)
 
-	# Execution Speed Controller Row (32px height = 8px * 4, 8px gap)
-	var speed_hbox := HBoxContainer.new()
-	speed_hbox.add_theme_constant_override("separation", 8)
-	_body_container.add_child(speed_hbox)
-
-	var speed_lbl := Label.new()
-	speed_lbl.text = "VELOCIDADE"
-	speed_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speed_lbl.add_theme_font_override("font", _font_label)
-	speed_lbl.add_theme_font_size_override("font_size", 11)
-	_section_labels.append(speed_lbl)
-	speed_hbox.add_child(speed_lbl)
-
+	var speed_lbl := _body_container.get_node("SpeedRow/SpeedLabel") as Label
 	_speed_btns.clear()
 	for i in range(SPEED_PRESET_LABELS.size()):
-		var sbtn := Button.new()
-		sbtn.text = SPEED_PRESET_LABELS[i]
-		sbtn.custom_minimum_size = Vector2(56, 32)
-		sbtn.add_theme_font_override("font", _font_label)
-		sbtn.add_theme_font_size_override("font_size", 12)
+		var sbtn := _body_container.get_node("SpeedRow/SpeedBtn%d" % i) as Button
 		var speed_idx: int = i
 		sbtn.pressed.connect(func() -> void:
 			_on_speed_preset_pressed(speed_idx)
 		)
 		_attach_tactile_feedback(sbtn)
-		speed_hbox.add_child(sbtn)
 		_speed_btns.append(sbtn)
 
-	# Status Feedback Box (Explicit validation & state feedback)
-	_status_panel = PanelContainer.new()
-	_body_container.add_child(_status_panel)
+	_status_panel = _body_container.get_node("StatusPanel") as PanelContainer
+	_status_badge = _status_panel.get_node("StatusRow/StatusBadge") as Label
+	_status_label = _status_panel.get_node("StatusRow/StatusLabel") as Label
 
-	var status_hbox := HBoxContainer.new()
-	status_hbox.add_theme_constant_override("separation", 8)
-	_status_panel.add_child(status_hbox)
-
-	_status_badge = Label.new()
-	_status_badge.text = "READY"
-	_status_badge.add_theme_font_override("font", _font_label)
-	_status_badge.add_theme_font_size_override("font_size", 11)
-	status_hbox.add_child(_status_badge)
-
-	_status_label = Label.new()
-	_status_label.text = "Pronto para executar."
-	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_override("font", _font_body)
-	_status_label.add_theme_font_size_override("font_size", 13)
-	status_hbox.add_child(_status_label)
-
-	# Telemetry & Inventory Badges Section
-	var telemetry_vbox := VBoxContainer.new()
-	telemetry_vbox.add_theme_constant_override("separation", 8)
-	_body_container.add_child(telemetry_vbox)
-
-	var telemetry_header := HBoxContainer.new()
-	telemetry_header.add_theme_constant_override("separation", 8)
-	telemetry_vbox.add_child(telemetry_header)
-
-	var inv_title := Label.new()
-	inv_title.text = "INVENTÁRIO & POSIÇÃO"
-	inv_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inv_title.add_theme_font_override("font", _font_label)
-	inv_title.add_theme_font_size_override("font_size", 11)
-	_section_labels.append(inv_title)
-	telemetry_header.add_child(inv_title)
-
-	_pos_badge = Label.new()
-	_pos_badge.text = "X: 3  Y: 29"
-	_pos_badge.add_theme_font_override("font", _font_mono)
-	_pos_badge.add_theme_font_size_override("font_size", 12)
-	telemetry_header.add_child(_pos_badge)
-
-	var bottom_row := HBoxContainer.new()
-	bottom_row.add_theme_constant_override("separation", 8)
-	telemetry_vbox.add_child(bottom_row)
-
-	_inventory_flow = HFlowContainer.new()
-	_inventory_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_inventory_flow.add_theme_constant_override("h_separation", 8)
-	_inventory_flow.add_theme_constant_override("v_separation", 8)
-	bottom_row.add_child(_inventory_flow)
-
-	_resize_handle = Label.new()
-	_resize_handle.text = "◢"
-	_resize_handle.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_resize_handle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_resize_handle.custom_minimum_size = Vector2(24, 24)
-	_resize_handle.size_flags_vertical = Control.SIZE_SHRINK_END
-	_resize_handle.mouse_filter = Control.MOUSE_FILTER_STOP
-	_resize_handle.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
-	_resize_handle.add_theme_font_size_override("font_size", 16)
+	var inv_title := _body_container.get_node("TelemetryVBox/TelemetryHeader/InvTitle") as Label
+	_pos_badge = _body_container.get_node("TelemetryVBox/TelemetryHeader/PosBadge") as Label
+	_inventory_flow = _body_container.get_node("TelemetryVBox/BottomRow/InventoryFlow") as HFlowContainer
+	_resize_handle = _body_container.get_node("TelemetryVBox/BottomRow/ResizeHandle") as Label
 	_resize_handle.gui_input.connect(_on_resize_grip_gui_input)
-	_section_labels.append(_resize_handle)
-	bottom_row.add_child(_resize_handle)
+	_miner_info_label = _body_container.get_node("MinerInfoLabel") as Label
 
-	# Hidden compatibility label for external checks
-	_miner_info_label = Label.new()
-	_miner_info_label.visible = false
-	_body_container.add_child(_miner_info_label)
-
-	# 2. Top-Right Sandbox World Toolbar (24px margin, 8px rhythm, inward horizontal growth)
-	_sandbox_panel = PanelContainer.new()
-	_sandbox_panel.name = "SandboxToolbar"
-	_sandbox_panel.anchor_left = 1.0
-	_sandbox_panel.anchor_right = 1.0
-	_sandbox_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_sandbox_panel.offset_left = -488
-	_sandbox_panel.offset_top = 24
-	_sandbox_panel.offset_right = -24
-	_sandbox_panel.offset_bottom = 112
-	ui_root.add_child(_sandbox_panel)
-
-	var sb_vbox := VBoxContainer.new()
-	sb_vbox.add_theme_constant_override("separation", 8)
-	_sandbox_panel.add_child(sb_vbox)
-
-	var sb_hbox := HBoxContainer.new()
-	sb_hbox.add_theme_constant_override("separation", 8)
-	sb_vbox.add_child(sb_hbox)
-
-	var brush_lbl := Label.new()
-	brush_lbl.text = "BLOCO DO PINCEL"
-	brush_lbl.add_theme_font_override("font", _font_label)
-	brush_lbl.add_theme_font_size_override("font_size", 12)
-	_section_labels.append(brush_lbl)
-	sb_hbox.add_child(brush_lbl)
-
-	_brush_select = OptionButton.new()
-	_brush_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_brush_select.custom_minimum_size = Vector2(0, 32)
-	_brush_select.add_theme_font_override("font", _font_body)
-	_brush_select.add_theme_font_size_override("font_size", 13)
-	var brush_types: Array[String] = ["stone", "dirt", "grass", "wood", "iron", "gold", "diamond"]
-	for bt: String in brush_types:
+	# 2. Top-Right Sandbox World Toolbar (instanced from res://scenes/ui/sandbox_toolbar.tscn)
+	_sandbox_panel = _ui_root.get_node("SandboxToolbar") as PanelContainer
+	var brush_lbl := _sandbox_panel.get_node("VBoxContainer/TopRow/BrushLabel") as Label
+	_brush_select = _sandbox_panel.get_node("VBoxContainer/TopRow/BrushSelect") as OptionButton
+	_brush_select.clear()
+	for bt: String in ["stone", "dirt", "grass", "wood", "iron", "gold", "diamond"]:
 		_brush_select.add_item(bt)
 	_brush_select.item_selected.connect(func(idx: int) -> void:
 		_selected_brush_block = _brush_select.get_item_text(idx)
 	)
 	_attach_tactile_feedback(_brush_select)
-	sb_hbox.add_child(_brush_select)
+	_hint_label = _sandbox_panel.get_node("VBoxContainer/HintLabel") as Label
 
-	_hint_label = Label.new()
-	_hint_label.text = "WASD / Botão Dir.: Câmera  •  Scroll: Zoom  •  Esq.: Editar  •  Meio: Copiar Bloco"
-	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_label.add_theme_font_override("font", _font_body)
-	_hint_label.add_theme_font_size_override("font_size", 12)
-	sb_vbox.add_child(_hint_label)
-
-	# 3. Bottom-Left Camera & Zoom Presets Bar (24px margin, 8px rhythm)
-	_camera_panel = PanelContainer.new()
-	_camera_panel.name = "CameraToolbar"
-	_camera_panel.anchor_top = 1.0
-	_camera_panel.anchor_bottom = 1.0
-	_camera_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_camera_panel.offset_left = 24
-	_camera_panel.offset_bottom = -24
-	ui_root.add_child(_camera_panel)
-
-	var cam_hbox := HBoxContainer.new()
-	cam_hbox.add_theme_constant_override("separation", 8)
-	_camera_panel.add_child(cam_hbox)
-
-	_center_miner_btn = Button.new()
-	_center_miner_btn.text = "CENTRALIZAR MINER"
-	_center_miner_btn.custom_minimum_size = Vector2(152, 32)
-	_center_miner_btn.add_theme_font_override("font", _font_label)
-	_center_miner_btn.add_theme_font_size_override("font_size", 12)
+	# 3. Bottom-Left Camera Toolbar (instanced from res://scenes/ui/camera_toolbar.tscn)
+	_camera_panel = _ui_root.get_node("CameraToolbar") as PanelContainer
+	_center_miner_btn = _camera_panel.get_node("HBoxContainer/CenterMinerBtn") as Button
 	_center_miner_btn.pressed.connect(_on_center_miner_pressed)
 	_attach_tactile_feedback(_center_miner_btn)
-	cam_hbox.add_child(_center_miner_btn)
 
-	_lock_miner_btn = Button.new()
-	_lock_miner_btn.text = "TRAVAR NO MINER: OFF"
-	_lock_miner_btn.custom_minimum_size = Vector2(168, 32)
-	_lock_miner_btn.add_theme_font_override("font", _font_label)
-	_lock_miner_btn.add_theme_font_size_override("font_size", 12)
+	_lock_miner_btn = _camera_panel.get_node("HBoxContainer/LockMinerBtn") as Button
 	_lock_miner_btn.pressed.connect(_on_toggle_lock_miner)
 	_attach_tactile_feedback(_lock_miner_btn)
-	cam_hbox.add_child(_lock_miner_btn)
 
-	var zoom_lbl := Label.new()
-	zoom_lbl.text = "ZOOM"
-	zoom_lbl.add_theme_font_override("font", _font_label)
-	zoom_lbl.add_theme_font_size_override("font_size", 11)
-	_section_labels.append(zoom_lbl)
-	cam_hbox.add_child(zoom_lbl)
-
+	var zoom_lbl := _camera_panel.get_node("HBoxContainer/ZoomLabel") as Label
 	_zoom_btns.clear()
 	for i in range(ZOOM_PRESET_LABELS.size()):
-		var zbtn := Button.new()
-		zbtn.text = ZOOM_PRESET_LABELS[i]
-		zbtn.custom_minimum_size = Vector2(72, 32)
-		zbtn.add_theme_font_override("font", _font_label)
-		zbtn.add_theme_font_size_override("font_size", 12)
+		var zbtn := _camera_panel.get_node("HBoxContainer/ZoomBtn%d" % i) as Button
 		var preset_idx: int = i
 		zbtn.pressed.connect(func() -> void:
 			_on_zoom_preset_pressed(preset_idx)
 		)
 		_attach_tactile_feedback(zbtn)
-		cam_hbox.add_child(zbtn)
 		_zoom_btns.append(zbtn)
 
-	# 4. Block Hover Tooltip (follows mouse over 3D world, never blocks input)
-	_hover_tooltip = PanelContainer.new()
-	_hover_tooltip.name = "BlockHoverTooltip"
-	_hover_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hover_tooltip.visible = false
-	ui_root.add_child(_hover_tooltip)
+	# 4. Block Hover Tooltip (instanced from res://scenes/ui/block_hover_tooltip.tscn)
+	_hover_tooltip = _ui_root.get_node("BlockHoverTooltip") as PanelContainer
+	_tooltip_swatch = _hover_tooltip.get_node("HBoxContainer/Swatch") as ColorRect
+	_tooltip_name = _hover_tooltip.get_node("HBoxContainer/BlockName") as Label
+	_tooltip_coords = _hover_tooltip.get_node("HBoxContainer/CoordsLabel") as Label
 
-	var tt_hbox := HBoxContainer.new()
-	tt_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tt_hbox.add_theme_constant_override("separation", 8)
-	_hover_tooltip.add_child(tt_hbox)
+	# 5. Level Selection Modal (instanced from res://scenes/ui/level_select_modal.tscn)
+	_level_select_overlay = _ui_root.get_node("LevelSelectOverlay") as Control
+	_level_select_backdrop = _level_select_overlay.get_node("Backdrop") as ColorRect
+	_level_select_backdrop.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_level_select()
+	)
+	_level_select_panel = _level_select_overlay.get_node("CenterContainer/ModalPanel") as PanelContainer
+	_level_select_title = _level_select_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleLabel") as Label
+	_level_select_subtitle = _level_select_panel.get_node("ModalVBox/HeaderRow/TitleVBox/SubtitleLabel") as Label
+	_level_select_progress = _level_select_panel.get_node("ModalVBox/HeaderRow/ProgressLabel") as Label
+	_level_select_close_btn = _level_select_panel.get_node("ModalVBox/HeaderRow/CloseButton") as Button
+	_level_select_close_btn.pressed.connect(_close_level_select)
+	_attach_tactile_feedback(_level_select_close_btn)
+	_level_select_grid = _level_select_panel.get_node("ModalVBox/ScrollContainer/LevelGrid") as GridContainer
 
-	_tooltip_swatch = ColorRect.new()
-	_tooltip_swatch.custom_minimum_size = Vector2(12, 12)
-	_tooltip_swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_tooltip_swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tt_hbox.add_child(_tooltip_swatch)
+	# 6. Level Complete Popup (instanced from res://scenes/ui/level_complete_popup.tscn)
+	_setup_level_complete_popup()
 
-	_tooltip_name = Label.new()
-	_tooltip_name.text = "STONE"
-	_tooltip_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_name.add_theme_font_override("font", _font_label)
-	_tooltip_name.add_theme_font_size_override("font_size", 12)
-	tt_hbox.add_child(_tooltip_name)
-
-	_tooltip_coords = Label.new()
-	_tooltip_coords.text = "X: 0  Y: 0"
-	_tooltip_coords.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_coords.add_theme_font_override("font", _font_mono)
-	_tooltip_coords.add_theme_font_size_override("font_size", 11)
-	tt_hbox.add_child(_tooltip_coords)
+	_section_labels = [preset_lbl, _level_desc_label, speed_lbl, inv_title, _resize_handle, brush_lbl, zoom_lbl]
 
 
 func _attach_tactile_feedback(ctrl: Control) -> void:
@@ -712,34 +534,52 @@ func _make_box(bg: Color, border: Color, border_w: int = 1, radius: int = 8, pad
 	return sb
 
 
+func _make_tex_box(tex: Texture2D, pad_h: int = 12, pad_top: int = 8, pad_bottom: int = 10, has_depth: bool = true, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 8.0
+	sb.texture_margin_top = 8.0
+	sb.texture_margin_right = 8.0
+	sb.texture_margin_bottom = 12.0 if has_depth else 8.0
+	sb.content_margin_left = float(pad_h)
+	sb.content_margin_right = float(pad_h)
+	sb.content_margin_top = float(pad_top)
+	sb.content_margin_bottom = float(pad_bottom)
+	sb.modulate_color = tint
+	return sb
+
+
+func _make_kenney_panel_box(pad_h: int = 16, pad_top: int = 16, pad_bottom: int = 20) -> StyleBoxTexture:
+	return _make_tex_box(GREY_PANEL_TEX, pad_h, pad_top, pad_bottom, true, Color.WHITE)
+
+
 func _style_button(btn: Button, is_primary: bool = false, is_danger: bool = false) -> void:
 	var p: Dictionary = _get_palette()
-	var bg_normal: Color = p["surface_bg"]
-	var bg_hover: Color = p["surface_hover"]
-	var bg_pressed: Color = p["surface_active"]
-	var border_col: Color = p["border_strong"]
+	var tex_normal: Texture2D = GREY_BTN_TEX
+	var tex_pressed: Texture2D = GREY_LINE_TEX
+	var tint_normal: Color = Color.WHITE
+	var tint_hover: Color = Color(0.94, 0.97, 0.95, 1.0)
+	var tint_pressed: Color = Color(0.92, 0.94, 0.95, 1.0)
 	var txt_col: Color = p["text_primary"]
 
 	if is_primary:
-		bg_normal = p["accent_strong"]
-		bg_hover = p["accent_hover"]
-		bg_pressed = p["accent_strong"].darkened(0.15)
-		border_col = p["accent"]
-		txt_col = Color("#FFFFFF") if not _is_dark_mode else Color("#0A0A0A")
+		tex_normal = GREEN_BTN_TEX
+		tex_pressed = GREEN_FLAT_TEX
+		tint_hover = Color(1.06, 1.06, 1.06, 1.0)
+		tint_pressed = Color(0.92, 0.92, 0.92, 1.0)
+		txt_col = Color("#FFFFFF")
 	elif is_danger:
-		bg_normal = p["danger"]
-		bg_hover = p["danger"].lightened(0.10)
-		bg_pressed = p["danger"].darkened(0.15)
-		border_col = p["danger"].lightened(0.25)
+		tex_normal = RED_BTN_TEX
+		tex_pressed = RED_FLAT_TEX
+		tint_hover = Color(1.06, 1.06, 1.06, 1.0)
+		tint_pressed = Color(0.92, 0.92, 0.92, 1.0)
 		txt_col = Color("#FFFFFF")
 
-	var normal_box := _make_box(bg_normal, border_col, 1, 8, 12, 8)
-	var hover_box := _make_box(bg_hover, p["accent"] if not is_danger else p["danger"], 1, 8, 12, 8)
-	# Active state shifts vertical padding by 1px for tactile press feel
-	var pressed_box := _make_box(bg_pressed, p["accent"], 1, 8, 12, 9)
-	pressed_box.content_margin_bottom = 7
-	var focus_box := _make_box(bg_hover, p["accent"], 2, 8, 12, 8)
-	var disabled_box := _make_box(p["surface_bg"], p["border"], 1, 8, 12, 8)
+	var normal_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_normal)
+	var hover_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_hover)
+	var pressed_box := _make_tex_box(tex_pressed, 12, 10, 10, false, tint_pressed)
+	var focus_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_hover)
+	var disabled_box := _make_tex_box(GREY_LINE_TEX, 12, 8, 10, false, Color(0.90, 0.90, 0.90, 0.85))
 
 	btn.add_theme_stylebox_override("normal", normal_box)
 	btn.add_theme_stylebox_override("hover", hover_box)
@@ -755,32 +595,25 @@ func _style_button(btn: Button, is_primary: bool = false, is_danger: bool = fals
 
 
 func _apply_theme() -> void:
+	if _ui_root:
+		_ui_root.theme = LIGHT_THEME
 	var p: Dictionary = _get_palette()
 
-	var card_style := _make_box(p["card_bg"], p["border"], 1, 8, 16, 16, p["shadow"], 12)
-	_floating_panel.add_theme_stylebox_override("panel", card_style)
-	_sandbox_panel.add_theme_stylebox_override("panel", card_style)
-	if _camera_panel:
-		var compact_card := _make_box(p["card_bg"], p["border"], 1, 8, 12, 12, p["shadow"], 12)
-		_camera_panel.add_theme_stylebox_override("panel", compact_card)
-	if _hover_tooltip:
-		_hover_tooltip.add_theme_stylebox_override("panel", _make_box(p["card_bg"], p["border"], 1, 4, 12, 8, p["shadow"], 8))
 	if _tooltip_name:
 		_tooltip_name.add_theme_color_override("font_color", p["text_primary"])
 	if _tooltip_coords:
 		_tooltip_coords.add_theme_color_override("font_color", p["text_secondary"])
 
-	_title_label.add_theme_color_override("font_color", p["text_primary"])
 	_pos_badge.add_theme_color_override("font_color", p["accent"])
 	_hint_label.add_theme_color_override("font_color", p["text_secondary"])
 
 	for lbl: Label in _section_labels:
 		lbl.add_theme_color_override("font_color", p["text_secondary"])
 
-	_theme_btn.text = "LIGHT" if _is_dark_mode else "DARK"
-	_style_button(_theme_btn, false, false)
 	_style_button(_toggle_btn, false, false)
 	_style_button(_preset_select, false, false)
+	if _level_select_btn:
+		_style_button(_level_select_btn, false, false)
 	_style_button(_brush_select, false, false)
 	_style_button(_run_btn, not _is_running, _is_running)
 	_style_button(_reset_btn, false, false)
@@ -794,16 +627,242 @@ func _apply_theme() -> void:
 	_apply_code_edit_styles()
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_apply_status_box_style()
+	_style_level_select_ui()
 	_update_miner_info()
+
+
+func _open_level_select() -> void:
+	if _level_select_overlay == null:
+		return
+	_rebuild_level_select_cards()
+	_style_level_select_ui()
+	_level_select_overlay.visible = true
+
+
+func _close_level_select() -> void:
+	if _level_select_overlay:
+		_level_select_overlay.visible = false
+
+
+func _setup_level_complete_popup() -> void:
+	_level_complete_popup = _ui_root.get_node_or_null("LevelCompletePopup") as Control
+	if _level_complete_popup == null:
+		return
+	var backdrop := _level_complete_popup.get_node("Backdrop") as ColorRect
+	backdrop.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_level_complete_popup()
+	)
+	_level_complete_wrapper = _level_complete_popup.get_node("CenterContainer/PopupWrapper") as Control
+	var card := _level_complete_wrapper.get_node("CardPanel") as PanelContainer
+	card.add_theme_stylebox_override("panel", _make_kenney_panel_box(20, 20, 24))
+
+	_level_complete_title = card.get_node("CardVBox/LevelLabel") as Label
+	var reward_box := card.get_node("CardVBox/RewardBox") as PanelContainer
+	reward_box.add_theme_stylebox_override("panel", _make_tex_box(YELLOW_LINE_TEX, 16, 12, 12, false, Color.WHITE))
+	_level_complete_reward_title = reward_box.get_node("RewardVBox/RewardTitle") as Label
+	_level_complete_score = reward_box.get_node("RewardVBox/ScoreLabel") as Label
+
+	var p: Dictionary = _get_palette()
+	_level_complete_title.add_theme_color_override("font_color", p["text_primary"])
+	_level_complete_reward_title.add_theme_color_override("font_color", p["text_secondary"])
+	_level_complete_score.add_theme_color_override("font_color", p["text_primary"])
+
+	_level_complete_stars.clear()
+	for i in range(1, 4):
+		_level_complete_stars.append(_level_complete_wrapper.get_node("StarsRow/Star%d" % i) as TextureRect)
+
+	_level_complete_retry_btn = _level_complete_wrapper.get_node("ButtonsRow/RetryButton") as Button
+	_style_round_button(_level_complete_retry_btn, YELLOW_ROUND_LINE_TEX, YELLOW_ROUND_LINE_FLAT_TEX, Color("#2A2A2A"))
+	_level_complete_retry_btn.pressed.connect(func() -> void:
+		_close_level_complete_popup()
+		_on_reset_pressed()
+	)
+	_attach_tactile_feedback(_level_complete_retry_btn)
+
+	_level_complete_next_btn = _level_complete_wrapper.get_node("ButtonsRow/NextButton") as Button
+	_style_round_button(_level_complete_next_btn, YELLOW_ROUND_FLAT_TEX, YELLOW_ROUND_FLAT_PRESSED_TEX, Color("#2A2A2A"))
+	_level_complete_next_btn.pressed.connect(_on_level_complete_next_pressed)
+	_attach_tactile_feedback(_level_complete_next_btn)
+
+
+func _style_round_button(btn: Button, normal_tex: Texture2D, pressed_tex: Texture2D, font_col: Color) -> void:
+	var make_round_box := func(tex: Texture2D, pad_top: int, pad_bottom: int, tint: Color) -> StyleBoxTexture:
+		var sb := StyleBoxTexture.new()
+		sb.texture = tex
+		sb.content_margin_left = 8.0
+		sb.content_margin_right = 8.0
+		sb.content_margin_top = float(pad_top)
+		sb.content_margin_bottom = float(pad_bottom)
+		sb.modulate_color = tint
+		return sb
+
+	btn.add_theme_stylebox_override("normal", make_round_box.call(normal_tex, 8, 10, Color.WHITE))
+	btn.add_theme_stylebox_override("hover", make_round_box.call(normal_tex, 8, 10, Color(1.05, 1.05, 1.05, 1.0)))
+	btn.add_theme_stylebox_override("pressed", make_round_box.call(pressed_tex, 10, 8, Color(0.94, 0.94, 0.94, 1.0)))
+	btn.add_theme_stylebox_override("focus", make_round_box.call(normal_tex, 8, 10, Color.WHITE))
+	btn.add_theme_stylebox_override("disabled", make_round_box.call(pressed_tex, 10, 8, Color(0.70, 0.70, 0.70, 0.75)))
+	btn.add_theme_color_override("font_color", font_col)
+	btn.add_theme_color_override("font_hover_color", font_col)
+	btn.add_theme_color_override("font_pressed_color", font_col)
+	btn.add_theme_color_override("font_focus_color", font_col)
+	btn.add_theme_color_override("font_disabled_color", Color(font_col.r, font_col.g, font_col.b, 0.5))
+
+
+func _show_level_complete_popup(stars: int, score: int, passed: bool = true) -> void:
+	if _level_complete_popup == null:
+		return
+	if _level_complete_tween and _level_complete_tween.is_valid():
+		_level_complete_tween.kill()
+
+	var lvl_idx: int = _levels.find(_current_level)
+	_level_complete_title.text = "FASE %02d" % (lvl_idx + 1) if lvl_idx >= 0 else (_current_level.title if _current_level else "FASE")
+	_level_complete_reward_title.text = "Sua nota"
+	_level_complete_score.text = "%d PTS" % score
+	_level_complete_score.modulate.a = 0.0
+	_level_complete_score.scale = Vector2(0.65, 0.65)
+	if _level_complete_next_btn:
+		_level_complete_next_btn.disabled = not passed
+		_level_complete_next_btn.modulate.a = 1.0 if passed else 0.65
+
+	for i in range(_level_complete_stars.size()):
+		var star: TextureRect = _level_complete_stars[i]
+		star.texture = STAR_FILLED_TEX if i < stars else STAR_EMPTY_TEX
+		var base_col: Color = Color.WHITE if i < stars else Color(0.45, 0.48, 0.54, 1.0)
+		star.modulate = Color(base_col.r, base_col.g, base_col.b, 0.0)
+		star.pivot_offset = star.size * 0.5
+		star.scale = Vector2.ZERO
+
+	_level_complete_popup.visible = true
+	_level_complete_wrapper.pivot_offset = _level_complete_wrapper.custom_minimum_size * 0.5
+	_level_complete_wrapper.scale = Vector2(0.86, 0.86)
+	_level_complete_score.pivot_offset = _level_complete_score.size * 0.5
+
+	_level_complete_tween = _level_complete_wrapper.create_tween()
+	_level_complete_tween.tween_property(_level_complete_wrapper, "scale", Vector2(1.03, 0.98), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_level_complete_tween.tween_property(_level_complete_wrapper, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	for i in range(_level_complete_stars.size()):
+		var star: TextureRect = _level_complete_stars[i]
+		_level_complete_tween.tween_interval(0.05)
+		_level_complete_tween.tween_property(star, "modulate:a", 1.0, 0.05)
+		if i < stars:
+			_level_complete_tween.parallel().tween_property(star, "scale", Vector2(1.30, 0.76), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_level_complete_tween.tween_property(star, "scale", Vector2(0.86, 1.18), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_level_complete_tween.tween_property(star, "scale", Vector2(1.06, 0.96), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+			_level_complete_tween.tween_property(star, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			_level_complete_tween.parallel().tween_property(star, "scale", Vector2(1.10, 0.92), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_level_complete_tween.tween_property(star, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	_level_complete_tween.tween_interval(0.06)
+	_level_complete_tween.tween_property(_level_complete_score, "modulate:a", 1.0, 0.08)
+	_level_complete_tween.parallel().tween_property(_level_complete_score, "scale", Vector2(1.18, 0.86), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_level_complete_tween.tween_property(_level_complete_score, "scale", Vector2(0.95, 1.06), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_level_complete_tween.tween_property(_level_complete_score, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _close_level_complete_popup() -> void:
+	if _level_complete_tween and _level_complete_tween.is_valid():
+		_level_complete_tween.kill()
+	if _level_complete_popup:
+		_level_complete_popup.visible = false
+
+
+func _on_level_complete_next_pressed() -> void:
+	_close_level_complete_popup()
+	var idx: int = _levels.find(_current_level)
+	if idx >= 0 and idx + 1 < _levels.size():
+		_load_preset(idx + 1)
+	else:
+		_open_level_select()
+
+
+func _style_level_select_ui() -> void:
+	if _level_select_overlay == null:
+		return
+	var p: Dictionary = _get_palette()
+	_level_select_backdrop.color = Color(0.0, 0.0, 0.0, 0.68) if _is_dark_mode else Color(0.08, 0.10, 0.10, 0.48)
+	_level_select_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 24, 28))
+	_level_select_title.add_theme_color_override("font_color", p["text_primary"])
+	_level_select_subtitle.add_theme_color_override("font_color", p["text_secondary"])
+	_level_select_progress.add_theme_color_override("font_color", p["accent"])
+	_style_button(_level_select_close_btn, false, false)
+	if _level_select_overlay.visible:
+		_rebuild_level_select_cards()
+
+
+func _rebuild_level_select_cards() -> void:
+	if _level_select_grid == null:
+		return
+	for child: Node in _level_select_grid.get_children():
+		child.queue_free()
+
+	var p: Dictionary = _get_palette()
+	var completed_count: int = 0
+	var total_stars: int = 0
+	var max_stars: int = _levels.size() * 3
+
+	for i in range(_levels.size()):
+		var lvl: LevelDefinition = _levels[i]
+		var res_info: Dictionary = _level_results.get(lvl.level_id, {})
+		var best_stars: int = int(res_info.get("stars", 0))
+		var best_score: int = int(res_info.get("score", -1))
+		if best_score >= 0:
+			completed_count += 1
+			total_stars += best_stars
+
+		var is_current: bool = (_current_level == lvl)
+		var card := LEVEL_CARD_SCENE.instantiate() as PanelContainer
+		var card_tint: Color = Color(0.93, 0.98, 0.95, 1.0) if is_current else Color.WHITE
+		card.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 16, 16, 16, false, card_tint))
+		_level_select_grid.add_child(card)
+
+		var idx_lbl := card.get_node("VBoxContainer/TopRow/IndexLabel") as Label
+		idx_lbl.text = "FASE %02d" % (i + 1)
+		idx_lbl.add_theme_color_override("font_color", p["accent"] if is_current else p["text_secondary"])
+
+		var score_lbl := card.get_node("VBoxContainer/TopRow/ScoreLabel") as Label
+		if best_score >= 0:
+			score_lbl.text = "%s %d/100" % ["★".repeat(best_stars) + "☆".repeat(3 - best_stars), best_score]
+			score_lbl.add_theme_color_override("font_color", p["warning"] if best_stars < 3 else p["accent"])
+		else:
+			score_lbl.text = "☆☆☆ PENDENTE"
+			score_lbl.add_theme_color_override("font_color", p["text_secondary"])
+
+		var title_lbl := card.get_node("VBoxContainer/TitleLabel") as Label
+		title_lbl.text = lvl.title
+		title_lbl.add_theme_color_override("font_color", p["text_primary"])
+
+		var desc_lbl := card.get_node("VBoxContainer/DescLabel") as Label
+		desc_lbl.text = lvl.description
+		desc_lbl.add_theme_color_override("font_color", p["text_secondary"])
+
+		var meta_lbl := card.get_node("VBoxContainer/MetaLabel") as Label
+		var constructs_txt: String = ", ".join(lvl.required_constructs) if not lvl.required_constructs.is_empty() else "livre"
+		meta_lbl.text = "Meta: <= %d ações  •  Estruturas: %s" % [lvl.par_actions, constructs_txt]
+		meta_lbl.add_theme_color_override("font_color", p["text_secondary"])
+
+		var play_btn := card.get_node("VBoxContainer/PlayButton") as Button
+		play_btn.text = "SELECIONADA • REINICIAR" if is_current else "JOGAR FASE"
+		_style_button(play_btn, not is_current, false)
+		var level_idx: int = i
+		play_btn.pressed.connect(func() -> void:
+			_load_preset(level_idx)
+			_close_level_select()
+		)
+		_attach_tactile_feedback(play_btn)
+
+	if _level_select_progress:
+		_level_select_progress.text = "%d / %d CONCLUÍDAS  •  ★ %d / %d" % [completed_count, _levels.size(), total_stars, max_stars]
 
 
 func _apply_code_edit_styles() -> void:
 	var p: Dictionary = _get_palette()
-	var border_col: Color = p["danger"] if _has_error_state else p["border_strong"]
-	var border_w: int = 2 if _has_error_state else 1
-	var normal_box := _make_box(p["bg_deep"], border_col, border_w, 8, 12, 12)
-	var focus_col: Color = p["danger"] if _has_error_state else p["accent"]
-	var focus_box := _make_box(p["bg_deep"], focus_col, 2, 8, 12, 12)
+	var normal_tint: Color = Color(1.0, 0.93, 0.93, 1.0) if _has_error_state else Color.WHITE
+	var normal_box := _make_tex_box(GREY_LINE_TEX, 12, 12, 12, false, normal_tint)
+	var focus_tint: Color = Color(1.0, 0.90, 0.90, 1.0) if _has_error_state else Color(0.97, 0.99, 0.98, 1.0)
+	var focus_box := _make_tex_box(GREY_LINE_TEX, 12, 12, 12, false, focus_tint)
 
 	_code_edit.add_theme_stylebox_override("normal", normal_box)
 	_code_edit.add_theme_stylebox_override("focus", focus_box)
@@ -816,10 +875,8 @@ func _apply_code_edit_styles() -> void:
 
 
 func _apply_status_box_style() -> void:
-	var p: Dictionary = _get_palette()
-	var bg: Color = p["danger_bg"] if _has_error_state else p["surface_bg"]
-	var border: Color = p["danger"] if _has_error_state else p["border"]
-	var sb := _make_box(bg, border, 1, 8, 12, 8)
+	var tint: Color = Color(1.0, 0.91, 0.91, 1.0) if _has_error_state else Color.WHITE
+	var sb := _make_tex_box(GREY_LINE_TEX, 12, 8, 8, false, tint)
 	_status_panel.add_theme_stylebox_override("panel", sb)
 
 
@@ -865,16 +922,23 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 
 
 func _load_preset(index: int) -> void:
-	if index >= 0 and index < PRESET_SCRIPTS.size():
+	if index >= 0 and index < _levels.size():
+		_current_level = _levels[index]
+		if _preset_select and _preset_select.selected != index:
+			_preset_select.select(index)
 		_has_error_state = false
 		_clear_code_highlights()
-		_code_edit.text = PRESET_SCRIPTS[index]["code"]
+		_code_edit.text = _current_level.starter_code
+		if _level_desc_label:
+			_level_desc_label.text = _current_level.description
+		if world:
+			world.load_level(_current_level)
+		if miner:
+			miner.reset_state(_current_level.spawn_pos, _current_level.get_initial_inventory_copy())
+		_prev_inventory = {}
 		_apply_code_edit_styles()
-
-
-func _on_toggle_theme() -> void:
-	_is_dark_mode = not _is_dark_mode
-	_apply_theme()
+		_set_status("READY", "Pronto para executar a fase.", _get_palette()["text_primary"], false)
+		_update_miner_info()
 
 
 func _on_center_miner_pressed() -> void:
@@ -919,13 +983,13 @@ func _on_toggle_collapse() -> void:
 		_expanded_panel_size = _floating_panel.size
 		_is_collapsed = true
 		_body_container.visible = false
-		_toggle_btn.text = "EXPANDIR"
+		_toggle_btn.text = "+"
 		_floating_panel.size = Vector2(_expanded_panel_size.x, 0)
 		_floating_panel.reset_size()
 	else:
 		_is_collapsed = false
 		_body_container.visible = true
-		_toggle_btn.text = "MINIMIZAR"
+		_toggle_btn.text = "-"
 		_floating_panel.size = _expanded_panel_size
 
 
@@ -1052,6 +1116,7 @@ func _on_run_pressed() -> void:
 	_run_btn.text = "PARAR"
 	_style_button(_run_btn, false, true)
 	_set_status("RUNNING", "Executando script no Miner...", _get_palette()["accent"], false)
+	_run_start_inventory = miner.inventory.duplicate(true) if miner else {}
 
 	var res: Dictionary = await interpreter.execute(_code_edit.text, miner)
 	if my_session != _run_session_id:
@@ -1064,11 +1129,46 @@ func _on_run_pressed() -> void:
 	if res["ok"]:
 		_clear_code_highlights()
 		if not interpreter.stop_requested:
-			_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
+			_show_level_evaluation(res)
 	else:
 		_set_error_line(int(res["line"]))
 		_set_status("ERROR L%d" % int(res["line"]), String(res["error"]), _get_palette()["danger"], true)
 	_update_miner_info()
+
+
+func _show_level_evaluation(exec_res: Dictionary) -> void:
+	if _current_level == null:
+		_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
+		return
+	var eval_res: Dictionary = LevelEvaluator.evaluate(_current_level, world, miner, exec_res, _run_start_inventory)
+	var p: Dictionary = _get_palette()
+	if eval_res["passed"]:
+		var stars: int = int(eval_res["stars"])
+		var score: int = int(eval_res["score"])
+		var prev: Dictionary = _level_results.get(_current_level.level_id, {})
+		if score > int(prev.get("score", -1)):
+			_level_results[_current_level.level_id] = {"score": score, "stars": stars}
+		var star_txt: String = "★".repeat(stars) + "☆".repeat(3 - stars)
+		var bd: Dictionary = eval_res["breakdown"]
+		var metrics: Dictionary = eval_res["metrics"]
+		var msg: String = "Nota %d/100 (%d acoes, %d linhas) • Obj %d/%d | Efic %d/%d | Cod %d/%d" % [
+			int(eval_res["score"]),
+			int(metrics.get("action_count", 0)),
+			int(metrics.get("effective_lines", 0)),
+			int(bd["correctness"]), int(bd["max_correctness"]),
+			int(bd["efficiency"]), int(bd["max_efficiency"]),
+			int(bd["structure"]), int(bd["max_structure"]),
+		]
+		_set_status("%s %d" % [star_txt, int(eval_res["score"])], msg, p["accent"], false)
+		_show_level_complete_popup(stars, score, true)
+	else:
+		var failed_details: PackedStringArray = PackedStringArray()
+		for chk: Dictionary in eval_res["checks"]:
+			if not chk["passed"]:
+				failed_details.append("%s (%s)" % [chk["label"], chk["detail"]])
+		var detail_txt: String = "; ".join(failed_details) if not failed_details.is_empty() else String(eval_res["summary"])
+		_set_status("FALHOU", detail_txt, p["warning"], false)
+		_show_level_complete_popup(int(eval_res["stars"]), int(eval_res["score"]), false)
 
 
 func _on_reset_pressed() -> void:
@@ -1080,8 +1180,12 @@ func _on_reset_pressed() -> void:
 	_run_btn.text = "▶ Run"
 	_style_button(_run_btn, true, false)
 	_apply_code_edit_styles()
-	world.reset_world()
-	miner.reset_state(VoxelWorld.SPAWN_POS)
+	if _current_level != null:
+		world.load_level(_current_level)
+		miner.reset_state(_current_level.spawn_pos, _current_level.get_initial_inventory_copy())
+	else:
+		world.reset_world()
+		miner.reset_state(VoxelWorld.SPAWN_POS)
 	_prev_inventory = {}
 	_set_status("READY", "Mapa e Miner restaurados para o estado inicial.", _get_palette()["text_primary"], false)
 	_update_miner_info()
@@ -1091,16 +1195,21 @@ func _on_script_output(message: String) -> void:
 	_set_status("OUTPUT", message, _get_palette()["accent"], false)
 
 
-func _on_script_line_executed(line_number: int) -> void:
+func _on_script_active_lines_changed(context_lines: Array[int], action_line: int) -> void:
 	if _code_edit == null:
 		return
-	var line_idx: int = line_number - 1
-	if line_idx < 0 or line_idx >= _code_edit.get_line_count():
-		return
-	_executing_line = line_idx
+	var line_count: int = _code_edit.get_line_count()
+	_executing_lines.clear()
+	for ln: int in context_lines:
+		var idx: int = ln - 1
+		if idx >= 0 and idx < line_count and not (idx in _executing_lines):
+			_executing_lines.append(idx)
+	var action_idx: int = action_line - 1
+	_primary_executing_line = action_idx if (action_idx >= 0 and action_idx < line_count) else -1
 	_error_line = -1
 	_refresh_line_highlights()
-	_scroll_code_edit_to_line(line_idx)
+	if _primary_executing_line >= 0:
+		_scroll_code_edit_to_line(_primary_executing_line)
 
 
 func _on_script_error(message: String, line_number: int) -> void:
@@ -1112,7 +1221,8 @@ func _set_error_line(line_number: int) -> void:
 	if _code_edit == null:
 		return
 	var line_idx: int = line_number - 1
-	_executing_line = -1
+	_executing_lines.clear()
+	_primary_executing_line = -1
 	if line_idx >= 0 and line_idx < _code_edit.get_line_count():
 		_error_line = line_idx
 		_scroll_code_edit_to_line(line_idx)
@@ -1122,7 +1232,8 @@ func _set_error_line(line_number: int) -> void:
 
 
 func _clear_code_highlights() -> void:
-	_executing_line = -1
+	_executing_lines.clear()
+	_primary_executing_line = -1
 	_error_line = -1
 	_refresh_line_highlights()
 
@@ -1132,15 +1243,18 @@ func _refresh_line_highlights() -> void:
 		return
 	var line_count: int = _code_edit.get_line_count()
 	var p: Dictionary = _get_palette()
-	var exec_bg := Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.22 if _is_dark_mode else 0.18)
+	var primary_bg := Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.26 if _is_dark_mode else 0.20)
+	var context_bg := Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.12 if _is_dark_mode else 0.10)
 	var err_bg := Color(p["danger"].r, p["danger"].g, p["danger"].b, 0.24 if _is_dark_mode else 0.18)
 
 	for i in range(line_count):
-		_code_edit.set_line_as_executing(i, i == _executing_line)
+		_code_edit.set_line_as_executing(i, i == _primary_executing_line)
 		if i == _error_line:
 			_code_edit.set_line_background_color(i, err_bg)
-		elif i == _executing_line:
-			_code_edit.set_line_background_color(i, exec_bg)
+		elif i == _primary_executing_line:
+			_code_edit.set_line_background_color(i, primary_bg)
+		elif i in _executing_lines:
+			_code_edit.set_line_background_color(i, context_bg)
 		else:
 			_code_edit.set_line_background_color(i, Color(0, 0, 0, 0))
 
@@ -1192,9 +1306,8 @@ func _update_miner_info() -> void:
 		var prev_count: int = int(_prev_inventory.get(k, 0))
 		var badge_panel := PanelContainer.new()
 		var item_col: Color = BLOCK_BADGE_COLORS.get(k, p["border_strong"])
-		var border_col: Color = item_col if count > 0 else p["border"]
-		var bg_col: Color = p["surface_bg"]
-		badge_panel.add_theme_stylebox_override("panel", _make_box(bg_col, border_col, 1, 4, 8, 4))
+		var badge_tint: Color = item_col.lerp(Color.WHITE, 0.72) if count > 0 else Color.WHITE
+		badge_panel.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 8, 4, 4, false, badge_tint))
 
 		var lbl := Label.new()
 		lbl.text = "%s  %d" % [k.to_upper(), count]
@@ -1213,16 +1326,34 @@ func _update_miner_info() -> void:
 	_prev_inventory = miner.inventory.duplicate()
 
 
+func _hide_hover_feedback() -> void:
+	if _hover_cursor:
+		_hover_cursor.visible = false
+	if _hover_tooltip:
+		_hover_tooltip.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		if get_viewport().gui_get_hovered_control() != null:
+			_hide_hover_feedback()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _level_select_overlay and _level_select_overlay.visible:
+		_hide_hover_feedback()
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_close_level_select()
+			get_viewport().set_input_as_handled()
+		return
+
 	if camera == null or world == null:
 		return
 
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if get_viewport().gui_get_hovered_control() != null:
-			_hover_cursor.visible = false
-			if _hover_tooltip:
-				_hover_tooltip.visible = false
+			_hide_hover_feedback()
 		else:
 			_hovered_grid = camera.screen_to_grid(mm.position)
 			if _hovered_grid.x >= 0 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH and _hovered_grid.y >= 0 and _hovered_grid.y < VoxelWorld.WORLD_HEIGHT:
@@ -1231,9 +1362,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hover_cursor.position = world.grid_to_world(_hovered_grid, 0.0)
 				_update_hover_tooltip(_hovered_grid, mm.position)
 			else:
-				_hover_cursor.visible = false
-				if _hover_tooltip:
-					_hover_tooltip.visible = false
+				_hide_hover_feedback()
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -1289,7 +1418,7 @@ func _update_hover_tooltip(grid_pos: Vector2i, mouse_pos: Vector2) -> void:
 	_tooltip_swatch.color = swatch_col
 	_tooltip_name.text = btype.to_upper()
 	_tooltip_coords.text = "X:%d  Y:%d" % [grid_pos.x, grid_pos.y]
-	_hover_tooltip.add_theme_stylebox_override("panel", _make_box(p["card_bg"], border_col, 1, 4, 12, 8, p["shadow"], 8))
+	_hover_tooltip.add_theme_stylebox_override("panel", _make_kenney_panel_box(12, 8, 12))
 	_hover_tooltip.visible = true
 	_hover_tooltip.reset_size()
 

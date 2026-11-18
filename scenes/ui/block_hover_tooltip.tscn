@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://bg0t6tyhq0rkc"]
+
+[node name="BlockHoverTooltip" type="PanelContainer" unique_id=1505853724]
+visible = false
+mouse_filter = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=160979477]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Swatch" type="ColorRect" parent="HBoxContainer" unique_id=267821638]
+custom_minimum_size = Vector2(12, 12)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="BlockName" type="Label" parent="HBoxContainer" unique_id=680169097]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "STONE"
+
+[node name="CoordsLabel" type="Label" parent="HBoxContainer" unique_id=30388377]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "X: 0  Y: 0"

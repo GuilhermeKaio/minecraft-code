@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_definition.gd" id="1_level_def"]
+
+[resource]
+script = ExtResource("1_level_def")
+level_id = "level_01"
+title = "01 / Minerar para Baixo"
+description = "Objetivo: Escave para baixo e colete pelo menos 1 bloco de ouro (gold)."
+starter_code = "while(true):
+	var bloco_direita = inspect_right()
+	if bloco_direita not in [\"grass\", \"stone\", \"dirt\", \"air\", \"bedrock\"]:
+		print(\"Encontrou a direita:\", bloco_direita)
+		mine_right()
+	var bloco_esquerda = inspect_left()
+	if bloco_esquerda not in [\"grass\", \"stone\", \"dirt\", \"air\", \"bedrock\"]:
+		print(\"Encontrou a esquerda:\", bloco_esquerda)
+		mine_left()
+	baixo = inspect_down()
+	print(\"Bloco abaixo:\", baixo)
+	if baixo != \"bedrock\":
+		mine_down()
+	else:
+		break
+"
+required_collected_items = {
+"gold": 1
+}
+par_actions = 28
+max_actions = 80
+par_lines = 15
+required_constructs = Array[String](["while", "if"])

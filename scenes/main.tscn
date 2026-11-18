@@ -1,6 +1,51 @@
 [gd_scene format=3 uid="uid://c8m2q4v6x0p1k"]
 
 [ext_resource type="Script" uid="uid://bi5xtk1v640tk" path="res://scripts/main_poc.gd" id="1_main"]
+[ext_resource type="Theme" uid="uid://cnqgsjf6hwa2p" path="res://themes/light_theme.tres" id="2_o6xl0"]
+[ext_resource type="PackedScene" uid="uid://rolu6imddhx5" path="res://scenes/ui/code_studio_panel.tscn" id="3_tipki"]
+[ext_resource type="PackedScene" uid="uid://dytw5eeqlloss" path="res://scenes/ui/sandbox_toolbar.tscn" id="4_85g3d"]
+[ext_resource type="PackedScene" uid="uid://dxjkxft010x8a" path="res://scenes/ui/camera_toolbar.tscn" id="5_choun"]
+[ext_resource type="PackedScene" uid="uid://bg0t6tyhq0rkc" path="res://scenes/ui/block_hover_tooltip.tscn" id="6_ya4ey"]
+[ext_resource type="PackedScene" uid="uid://xawvtfusoe8m" path="res://scenes/ui/level_select_modal.tscn" id="7_eb6dy"]
+[ext_resource type="PackedScene" uid="uid://c6n3p8m4v2x1w" path="res://scenes/ui/level_complete_popup.tscn" id="8_popup"]
 
 [node name="MainPoC" type="Node3D" unique_id=681625583]
 script = ExtResource("1_main")
+
+[node name="UILayer" type="CanvasLayer" parent="." unique_id=327050937]
+
+[node name="UIRoot" type="Control" parent="UILayer" unique_id=1356745957]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_o6xl0")
+
+[node name="FloatingCodePanel" parent="UILayer/UIRoot" unique_id=111260913 instance=ExtResource("3_tipki")]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 642.0
+offset_bottom = 560.0
+
+[node name="SandboxToolbar" parent="UILayer/UIRoot" unique_id=26576801 instance=ExtResource("4_85g3d")]
+layout_mode = 1
+
+[node name="CameraToolbar" parent="UILayer/UIRoot" unique_id=1448811011 instance=ExtResource("5_choun")]
+layout_mode = 1
+offset_top = -97.0
+offset_right = 666.0
+
+[node name="BlockHoverTooltip" parent="UILayer/UIRoot" unique_id=1505853724 instance=ExtResource("6_ya4ey")]
+layout_mode = 0
+
+[node name="LevelSelectOverlay" parent="UILayer/UIRoot" unique_id=337228938 instance=ExtResource("7_eb6dy")]
+layout_mode = 1
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LevelCompletePopup" parent="UILayer/UIRoot" unique_id=1901001001 instance=ExtResource("8_popup")]
+layout_mode = 1

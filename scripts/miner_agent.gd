@@ -131,19 +131,22 @@ func _kill_active_tween() -> void:
 	_active_tween = null
 
 
-func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS) -> void:
+func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictionary = {}) -> void:
 	_reset_token += 1
 	_kill_active_tween()
 	grid_pos = spawn_pos
 	facing = 1
-	inventory = {
-		"dirt": 10,
-		"stone": 10,
-		"wood": 5,
-		"iron": 0,
-		"gold": 0,
-		"diamond": 0,
-	}
+	if initial_inv.is_empty():
+		inventory = {
+			"dirt": 10,
+			"stone": 10,
+			"wood": 5,
+			"iron": 0,
+			"gold": 0,
+			"diamond": 0,
+		}
+	else:
+		inventory = initial_inv.duplicate(true)
 	position = Vector3(float(grid_pos.x), float(grid_pos.y), 0.0)
 	if _visual_root:
 		_visual_root.position = Vector3.ZERO

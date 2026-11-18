@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_definition.gd" id="1_level_def"]
+
+[resource]
+script = ExtResource("1_level_def")
+level_id = "level_04"
+title = "04 / Voltar para Superficie"
+description = "Sandbox livre: Teste retornar ate a superficie (y >= 29)."
+starter_code = "# Sobe ate a superficie cavando o teto e fazendo pilar abaixo dos pes
+func voltar_superficie(altura_base):
+	while get_pos().y < altura_base or (get_pos().y < 36 and inspect_up() != \"air\"):
+		if inspect_up() != \"air\":
+			if inspect_up() == \"bedrock\":
+				print(\"Atingiu bedrock acima!\")
+				break
+			mine_up()
+		if not place_down(\"any\"):
+			print(\"Sem blocos no inventario ou teto bloqueado!\")
+			break
+
+voltar_superficie(29)
+print(\"Chegou na superficie em:\", get_pos())
+"
+require_target_pos = true
+target_pos = Vector2i(56, 29)
+target_pos_tolerance = 40
+par_actions = 30
+max_actions = 100
+par_lines = 16
+required_constructs = Array[String](["func_def", "while"])

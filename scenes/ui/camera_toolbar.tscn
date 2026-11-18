@@ -1,0 +1,55 @@
+[gd_scene format=3 uid="uid://dxjkxft010x8a"]
+
+[node name="CameraToolbar" type="PanelContainer" unique_id=1448811011]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -24.0
+offset_right = 24.0
+offset_bottom = -24.0
+grow_vertical = 0
+
+[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=1400048993]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CenterMinerBtn" type="Button" parent="HBoxContainer" unique_id=1060297370]
+custom_minimum_size = Vector2(152, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "CENTRALIZAR MINER"
+
+[node name="LockMinerBtn" type="Button" parent="HBoxContainer" unique_id=1872373507]
+custom_minimum_size = Vector2(168, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "TRAVAR NO MINER: OFF"
+
+[node name="ZoomLabel" type="Label" parent="HBoxContainer" unique_id=1810190116]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "ZOOM"
+
+[node name="ZoomBtn0" type="Button" parent="HBoxContainer" unique_id=44067977]
+custom_minimum_size = Vector2(72, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "PERTO"
+
+[node name="ZoomBtn1" type="Button" parent="HBoxContainer" unique_id=1182621610]
+custom_minimum_size = Vector2(72, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "MÉDIO"
+
+[node name="ZoomBtn2" type="Button" parent="HBoxContainer" unique_id=898566104]
+custom_minimum_size = Vector2(72, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "LONGE"

@@ -1,0 +1,195 @@
+[gd_scene format=3 uid="uid://rolu6imddhx5"]
+
+[node name="FloatingCodePanel" type="PanelContainer" unique_id=111260913]
+custom_minimum_size = Vector2(360, 0)
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 666.0
+offset_bottom = 584.0
+
+[node name="RootVBox" type="VBoxContainer" parent="." unique_id=1351165219]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="RootVBox" unique_id=1472673138]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PresetLabel" type="Label" parent="RootVBox/HeaderRow" unique_id=892894720]
+layout_mode = 2
+mouse_filter = 0
+mouse_default_cursor_shape = 13
+theme_override_font_sizes/font_size = 12
+text = "FASE"
+
+[node name="PresetSelect" type="OptionButton" parent="RootVBox/HeaderRow" unique_id=1360214287]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+
+[node name="LevelSelectButton" type="Button" parent="RootVBox/HeaderRow" unique_id=1302369540]
+custom_minimum_size = Vector2(72, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "FASES"
+
+[node name="ToggleButton" type="Button" parent="RootVBox/HeaderRow" unique_id=208308455]
+custom_minimum_size = Vector2(36, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "-"
+
+[node name="BodyContainer" type="VBoxContainer" parent="RootVBox" unique_id=1886166415]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="LevelDescLabel" type="Label" parent="RootVBox/BodyContainer" unique_id=1923353056]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="CodeEdit" type="CodeEdit" parent="RootVBox/BodyContainer" unique_id=95640488]
+custom_minimum_size = Vector2(320, 144)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 14
+gutters_draw_executing_lines = true
+gutters_draw_line_numbers = true
+indent_automatic = true
+auto_brace_completion_enabled = true
+
+[node name="ActionRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=761127934]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RunButton" type="Button" parent="RootVBox/BodyContainer/ActionRow" unique_id=1646366206]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "▶ Run"
+
+[node name="ResetButton" type="Button" parent="RootVBox/BodyContainer/ActionRow" unique_id=343899133]
+custom_minimum_size = Vector2(144, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "RESETAR MAPA"
+
+[node name="SpeedRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=2055206676]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SpeedLabel" type="Label" parent="RootVBox/BodyContainer/SpeedRow" unique_id=938740472]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "VELOCIDADE"
+
+[node name="SpeedBtn0" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1454089370]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "0.5X"
+
+[node name="SpeedBtn1" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=2048594961]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "1X"
+
+[node name="SpeedBtn2" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=374958904]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "2X"
+
+[node name="SpeedBtn3" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=2088128650]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "5X"
+
+[node name="SpeedBtn4" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1644980319]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "10X"
+
+[node name="StatusPanel" type="PanelContainer" parent="RootVBox/BodyContainer" unique_id=383219428]
+layout_mode = 2
+
+[node name="StatusRow" type="HBoxContainer" parent="RootVBox/BodyContainer/StatusPanel" unique_id=868817855]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusBadge" type="Label" parent="RootVBox/BodyContainer/StatusPanel/StatusRow" unique_id=1756252976]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "READY"
+
+[node name="StatusLabel" type="Label" parent="RootVBox/BodyContainer/StatusPanel/StatusRow" unique_id=1267928994]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "Pronto para executar."
+autowrap_mode = 3
+
+[node name="TelemetryVBox" type="VBoxContainer" parent="RootVBox/BodyContainer" unique_id=1171722469]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TelemetryHeader" type="HBoxContainer" parent="RootVBox/BodyContainer/TelemetryVBox" unique_id=1737601358]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InvTitle" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/TelemetryHeader" unique_id=1985630443]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "INVENTÁRIO & POSIÇÃO"
+
+[node name="PosBadge" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/TelemetryHeader" unique_id=1137961520]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "X: 3  Y: 29"
+
+[node name="BottomRow" type="HBoxContainer" parent="RootVBox/BodyContainer/TelemetryVBox" unique_id=46823478]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InventoryFlow" type="HFlowContainer" parent="RootVBox/BodyContainer/TelemetryVBox/BottomRow" unique_id=1796960968]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="ResizeHandle" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/BottomRow" unique_id=1432763066]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 0
+mouse_default_cursor_shape = 11
+theme_override_font_sizes/font_size = 16
+text = "◢"
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="MinerInfoLabel" type="Label" parent="RootVBox/BodyContainer" unique_id=765432723]
+visible = false
+layout_mode = 2
