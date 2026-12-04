@@ -1,0 +1,12 @@
+[gd_scene format=3 load_steps=3]
+
+[ext_resource type="Script" path="res://scripts/block_crack_overlay.gd" id="1_crack_script"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_overlay"]
+size = Vector3(1, 1, 1)
+
+[node name="BlockCrackOverlay" type="MeshInstance3D"]
+transform = Transform3D(1.012, 0, 0, 0, 1.012, 0, 0, 0, 1.012, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_overlay")
+script = ExtResource("1_crack_script")

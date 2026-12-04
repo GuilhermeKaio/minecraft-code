@@ -188,7 +188,11 @@ func _tokenize(source: String) -> Dictionary:
 						has_dot = true
 					num_str += raw_line[i]
 					i += 1
-				var val: Variant = float(num_str) if has_dot else int(num_str)
+				var val: Variant
+				if has_dot:
+					val = float(num_str)
+				else:
+					val = int(num_str)
 				tokens.append({"type": "NUMBER", "value": val, "line": line_num})
 				continue
 
@@ -334,7 +338,6 @@ class _Parser:
 
 	func _parse_stmt() -> Dictionary:
 		var tok: Dictionary = _peek()
-		var line: int = tok["line"]
 		if tok["type"] == "IDENT":
 			var kw: String = tok["value"]
 			if kw == "if":

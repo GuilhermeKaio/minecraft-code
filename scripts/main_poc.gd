@@ -9,8 +9,8 @@ const LEVEL_RESOURCE_PATHS: Array[String] = [
 
 const LIGHT_THEME: Theme = preload("res://themes/light_theme.tres")
 const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
-const GREY_BTN_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_line.png")
-const GREY_LINE_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_line.png")
+const GREY_BTN_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
+const GREY_LINE_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_flat.png")
 const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_depth_flat.png")
 const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
 const RED_BTN_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_depth_flat.png")
@@ -55,6 +55,7 @@ const SPEED_PRESET_LABELS: Array[String] = ["0.5X", "1X", "2X", "5X", "10X"]
 var _body_container: VBoxContainer
 var _toggle_btn: Button
 var _preset_select: OptionButton
+var _preset_label: Label
 var _level_select_btn: Button
 var _level_select_overlay: Control
 var _level_select_backdrop: ColorRect
@@ -73,9 +74,15 @@ var _level_complete_stars: Array[TextureRect] = []
 var _level_complete_retry_btn: Button
 var _level_complete_next_btn: Button
 var _level_complete_tween: Tween
+var _pause_menu: PauseMenu
+var _options_modal: OptionsModal
 var _code_edit: CodeEdit
+var _font_minus_btn: Button
+var _font_plus_btn: Button
+var _editor_font_size: int = 14
+const MIN_EDITOR_FONT_SIZE: int = 10
+const MAX_EDITOR_FONT_SIZE: int = 28
 var _run_btn: Button
-var _reset_btn: Button
 var _status_panel: PanelContainer
 var _status_badge: Label
 var _status_label: Label
@@ -92,6 +99,7 @@ var _tooltip_name: Label
 var _tooltip_coords: Label
 
 var _is_running: bool = false
+var _is_creative_mode: bool = false
 var _is_collapsed: bool = false
 var _is_dark_mode: bool = false
 var _has_error_state: bool = false
@@ -176,7 +184,7 @@ const BLOCK_BADGE_COLORS: Dictionary = {
 
 const PRESET_SCRIPTS: Array[Dictionary] = [
 	{
-		"title": "01 / Minerar para Baixo",
+		"title": "Minerar para Baixo",
 		"code": """while(true):
 	var bloco_direita = inspect_right()
 	if bloco_direita not in ["grass", "stone", "dirt", "air", "bedrock"]:
@@ -195,7 +203,7 @@ const PRESET_SCRIPTS: Array[Dictionary] = [
 """
 	},
 	{
-		"title": "02 / Minerar padrão",
+		"title": "Minerar padrão",
 		"code": """unwanted_ores = ["grass", "stone", "dirt", "air", "bedrock"]
 
 def mine_ores():
@@ -228,7 +236,7 @@ while(true):
 """
 	},
 	{
-		"title": "03 / Voltar para Superficie",
+		"title": "Voltar para Superficie",
 		"code": """# Sobe ate a superficie cavando o teto e fazendo pilar abaixo dos pes
 func voltar_superficie(altura_base):
 	while get_pos().y < altura_base or (get_pos().y < 36 and inspect_up() != "air"):
@@ -251,6 +259,8 @@ print("Chegou na superficie em:", get_pos())
 func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	var session := get_node_or_null("/root/GameSession")
+	_is_creative_mode = session != null and session.is_creative_mode()
 	_setup_typography()
 	_setup_environment()
 	_setup_world_and_miner()
@@ -264,6 +274,10 @@ func _ready() -> void:
 	interpreter.active_lines_changed.connect(_on_script_active_lines_changed)
 	interpreter.runtime_error.connect(_on_script_error)
 
+	if _is_creative_mode:
+		_current_level = null
+		world.reset_world()
+		miner.reset_state(VoxelWorld.SPAWN_POS)
 	_load_preset(0)
 	_update_miner_info()
 
@@ -343,6 +357,7 @@ func _setup_world_and_miner() -> void:
 	miner.state_changed.connect(_update_miner_info)
 	if camera:
 		camera.follow_target = miner
+		camera.lock_changed.connect(_on_camera_lock_changed)
 
 
 func _setup_hover_cursor() -> void:
@@ -369,18 +384,14 @@ func _setup_ui() -> void:
 
 	# 1. Floating Code Studio Panel (instanced from res://scenes/ui/code_studio_panel.tscn)
 	_floating_panel = _ui_root.get_node("FloatingCodePanel") as PanelContainer
-	_floating_panel.position = Vector2(24.0, 24.0)
 	_floating_panel.gui_input.connect(_on_floating_panel_gui_input)
 
 	var header_row := _floating_panel.get_node("RootVBox/HeaderRow") as HBoxContainer
 	var preset_lbl := header_row.get_node("PresetLabel") as Label
-	preset_lbl.gui_input.connect(_on_header_drag_gui_input)
+	_preset_label = preset_lbl
 
 	_preset_select = header_row.get_node("PresetSelect") as OptionButton
 	_preset_select.add_theme_icon_override("arrow", ImageTexture.new())
-	_preset_select.clear()
-	for lvl: LevelDefinition in _levels:
-		_preset_select.add_item(lvl.title)
 	_preset_select.item_selected.connect(_load_preset)
 	_attach_tactile_feedback(_preset_select)
 
@@ -396,8 +407,9 @@ func _setup_ui() -> void:
 
 	_level_desc_label = _body_container.get_node("LevelDescLabel") as Label
 
-	_code_edit = _body_container.get_node("CodeEdit") as CodeEdit
+	_code_edit = _body_container.get_node("CodeEditContainer/CodeEdit") as CodeEdit
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
+	_code_edit.add_theme_font_size_override("font_size", _editor_font_size)
 	_code_edit.text_changed.connect(func() -> void:
 		if _has_error_state or _error_line != -1:
 			_has_error_state = false
@@ -405,15 +417,19 @@ func _setup_ui() -> void:
 			_apply_code_edit_styles()
 	)
 
-	_run_btn = _body_container.get_node("ActionRow/RunButton") as Button
+	_font_minus_btn = _body_container.get_node("CodeEditContainer/FontControls/FontMinusBtn") as Button
+	_font_minus_btn.pressed.connect(func() -> void: _change_editor_font_size(-2))
+	_attach_tactile_feedback(_font_minus_btn)
+
+	_font_plus_btn = _body_container.get_node("CodeEditContainer/FontControls/FontPlusBtn") as Button
+	_font_plus_btn.pressed.connect(func() -> void: _change_editor_font_size(2))
+	_attach_tactile_feedback(_font_plus_btn)
+	_change_editor_font_size(0)
+
+	_run_btn = _body_container.get_node("SpeedRow/RunButton") as Button
 	_run_btn.pressed.connect(_on_run_pressed)
 	_attach_tactile_feedback(_run_btn)
 
-	_reset_btn = _body_container.get_node("ActionRow/ResetButton") as Button
-	_reset_btn.pressed.connect(_on_reset_pressed)
-	_attach_tactile_feedback(_reset_btn)
-
-	var speed_lbl := _body_container.get_node("SpeedRow/SpeedLabel") as Label
 	_speed_btns.clear()
 	for i in range(SPEED_PRESET_LABELS.size()):
 		var sbtn := _body_container.get_node("SpeedRow/SpeedBtn%d" % i) as Button
@@ -494,7 +510,69 @@ func _setup_ui() -> void:
 	# 6. Level Complete Popup (instanced from res://scenes/ui/level_complete_popup.tscn)
 	_setup_level_complete_popup()
 
-	_section_labels = [preset_lbl, _level_desc_label, speed_lbl, inv_title, _resize_handle, brush_lbl, zoom_lbl]
+	# 7. Pause Menu & Options Modal
+	_pause_menu = _ui_root.get_node_or_null("PauseMenu") as PauseMenu
+	_options_modal = _ui_root.get_node_or_null("OptionsModal") as OptionsModal
+	if _pause_menu:
+		_pause_menu.restart_requested.connect(_on_reset_pressed)
+		_pause_menu.menu_requested.connect(_on_return_to_menu_pressed)
+		_pause_menu.options_requested.connect(func() -> void:
+			if _options_modal:
+				_pause_menu.visible = false
+				_options_modal.open_options()
+		)
+	if _options_modal:
+		_options_modal.closed.connect(func() -> void:
+			if _pause_menu:
+				_pause_menu.open_pause()
+		)
+
+	_section_labels = [preset_lbl, _level_desc_label, inv_title, _resize_handle, brush_lbl, zoom_lbl]
+	_configure_mode_ui()
+
+
+func _configure_mode_ui() -> void:
+	if _preset_select == null:
+		return
+	_preset_select.clear()
+	if _is_creative_mode:
+		if _sandbox_panel:
+			_sandbox_panel.visible = true
+		if _level_select_btn:
+			_level_select_btn.visible = false
+		if _preset_label:
+			_preset_label.text = "EXEMPLO"
+		_preset_select.add_item("Livre (em branco)")
+		for preset: Dictionary in PRESET_SCRIPTS:
+			_preset_select.add_item(String(preset.get("title", "Exemplo")))
+		if _pause_menu:
+			_pause_menu.set_restart_button_text("Reiniciar mundo")
+	else:
+		if _sandbox_panel:
+			_sandbox_panel.visible = false
+		if _level_select_btn:
+			_level_select_btn.visible = true
+		if _preset_label:
+			_preset_label.text = "FASE"
+		for lvl: LevelDefinition in _levels:
+			_preset_select.add_item(lvl.title)
+		if _pause_menu:
+			_pause_menu.set_restart_button_text("Reiniciar fase")
+
+
+func _on_return_to_menu_pressed() -> void:
+	_run_session_id += 1
+	if interpreter:
+		interpreter.stop()
+	if miner:
+		miner.cancel_active_action()
+	_is_running = false
+	var session := get_node_or_null("/root/GameSession")
+	if session != null:
+		session.return_to_main_menu()
+	else:
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _attach_tactile_feedback(ctrl: Control) -> void:
@@ -614,12 +692,22 @@ func _apply_theme() -> void:
 	_style_button(_preset_select, false, false)
 	if _level_select_btn:
 		_style_button(_level_select_btn, false, false)
+	for font_btn: Button in [_font_minus_btn, _font_plus_btn]:
+		if font_btn:
+			_style_button(font_btn, false, false)
+			for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+				var sb := font_btn.get_theme_stylebox(state)
+				if sb:
+					sb.content_margin_left = 4.0
+					sb.content_margin_right = 4.0
+					sb.content_margin_top = 4.0
+					sb.content_margin_bottom = 6.0 if state == "pressed" else 8.0
 	_style_button(_brush_select, false, false)
 	_style_button(_run_btn, not _is_running, _is_running)
-	_style_button(_reset_btn, false, false)
 	if _center_miner_btn:
 		_style_button(_center_miner_btn, false, false)
 	if _lock_miner_btn and camera:
+		_lock_miner_btn.text = "TRAVAR NO MINER: ON" if camera.is_locked_on_target else "TRAVAR NO MINER: OFF"
 		_style_button(_lock_miner_btn, camera.is_locked_on_target, false)
 	_update_zoom_buttons_style()
 	_update_speed_buttons_style()
@@ -922,6 +1010,23 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 
 
 func _load_preset(index: int) -> void:
+	if _is_creative_mode:
+		_current_level = null
+		if _preset_select and _preset_select.selected != index:
+			_preset_select.select(index)
+		_has_error_state = false
+		_clear_code_highlights()
+		if index == 0:
+			_code_edit.text = "# Modo Criativo: programe seu minerador livremente!\n"
+		elif index - 1 >= 0 and index - 1 < PRESET_SCRIPTS.size():
+			_code_edit.text = String(PRESET_SCRIPTS[index - 1].get("code", ""))
+		if _level_desc_label:
+			_level_desc_label.text = "Modo Criativo — Edite blocos clicando no mundo e programe livremente."
+		_apply_code_edit_styles()
+		_set_status("READY", "Modo Criativo pronto.", _get_palette()["text_primary"], false)
+		_update_miner_info()
+		return
+
 	if index >= 0 and index < _levels.size():
 		_current_level = _levels[index]
 		if _preset_select and _preset_select.selected != index:
@@ -950,8 +1055,14 @@ func _on_toggle_lock_miner() -> void:
 	if camera == null or _lock_miner_btn == null:
 		return
 	camera.is_locked_on_target = not camera.is_locked_on_target
-	_lock_miner_btn.text = "TRAVAR NO MINER: ON" if camera.is_locked_on_target else "TRAVAR NO MINER: OFF"
-	_style_button(_lock_miner_btn, camera.is_locked_on_target, false)
+	_on_camera_lock_changed(camera.is_locked_on_target)
+
+
+func _on_camera_lock_changed(is_locked: bool) -> void:
+	if _lock_miner_btn == null:
+		return
+	_lock_miner_btn.text = "TRAVAR NO MINER: ON" if is_locked else "TRAVAR NO MINER: OFF"
+	_style_button(_lock_miner_btn, is_locked, false)
 
 
 func _on_zoom_preset_pressed(index: int) -> void:
@@ -1026,16 +1137,12 @@ func _on_resize_grip_gui_input(event: InputEvent) -> void:
 func _on_floating_panel_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		if _is_dragging_panel:
-			_floating_panel.position = _clamp_panel_pos(mm.global_position - _panel_drag_offset)
-			get_viewport().set_input_as_handled()
-			return
 		if _resize_mode != 0:
 			_apply_panel_resize(mm.global_position)
 			get_viewport().set_input_as_handled()
 			return
 
-		# Update border hover cursor for edge/corner resizing when expanded
+		# Update border hover cursor for edge/corner resizing when expanded (moving disabled)
 		if not _is_collapsed:
 			var local_pos: Vector2 = mm.position
 			var sz: Vector2 = _floating_panel.size
@@ -1048,15 +1155,14 @@ func _on_floating_panel_gui_input(event: InputEvent) -> void:
 			elif near_bottom:
 				_floating_panel.mouse_default_cursor_shape = Control.CURSOR_VSIZE
 			else:
-				_floating_panel.mouse_default_cursor_shape = Control.CURSOR_MOVE
+				_floating_panel.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		else:
-			_floating_panel.mouse_default_cursor_shape = Control.CURSOR_MOVE
+			_floating_panel.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if not mb.pressed:
-				_is_dragging_panel = false
 				_resize_mode = 0
 				return
 			var local_pos: Vector2 = mb.position
@@ -1067,10 +1173,7 @@ func _on_floating_panel_gui_input(event: InputEvent) -> void:
 				_resize_mode = (1 if near_right else 0) | (2 if near_bottom else 0)
 				_resize_start_mouse = mb.global_position
 				_resize_start_size = _floating_panel.size
-			else:
-				_is_dragging_panel = true
-				_panel_drag_offset = mb.global_position - _floating_panel.global_position
-			get_viewport().set_input_as_handled()
+				get_viewport().set_input_as_handled()
 
 
 func _apply_panel_resize(global_mouse: Vector2) -> void:
@@ -1079,6 +1182,7 @@ func _apply_panel_resize(global_mouse: Vector2) -> void:
 	if (_resize_mode & 1) != 0:
 		new_size.x = clampf(_resize_start_size.x + delta.x, MIN_PANEL_SIZE.x, MAX_PANEL_SIZE.x)
 	if (_resize_mode & 2) != 0:
+		_floating_panel.anchor_bottom = 0.0
 		new_size.y = clampf(_resize_start_size.y + delta.y, MIN_PANEL_SIZE.y, MAX_PANEL_SIZE.y)
 	_floating_panel.size = new_size
 	_expanded_panel_size = new_size
@@ -1098,7 +1202,7 @@ func _on_run_pressed() -> void:
 	if _is_running:
 		_run_session_id += 1
 		interpreter.stop()
-		miner._kill_active_tween()
+		miner.cancel_active_action()
 		_is_running = false
 		_clear_code_highlights()
 		_run_btn.text = "▶ Run"
@@ -1307,7 +1411,7 @@ func _update_miner_info() -> void:
 		var badge_panel := PanelContainer.new()
 		var item_col: Color = BLOCK_BADGE_COLORS.get(k, p["border_strong"])
 		var badge_tint: Color = item_col.lerp(Color.WHITE, 0.72) if count > 0 else Color.WHITE
-		badge_panel.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 8, 4, 4, false, badge_tint))
+		badge_panel.add_theme_stylebox_override("panel", _make_tex_box(GREY_BTN_TEX, 10, 5, 8, true, badge_tint))
 
 		var lbl := Label.new()
 		lbl.text = "%s  %d" % [k.to_upper(), count]
@@ -1333,10 +1437,44 @@ func _hide_hover_feedback() -> void:
 		_hover_tooltip.visible = false
 
 
+func _change_editor_font_size(delta: int) -> void:
+	_editor_font_size = clampi(_editor_font_size + delta, MIN_EDITOR_FONT_SIZE, MAX_EDITOR_FONT_SIZE)
+	if _code_edit:
+		_code_edit.add_theme_font_size_override("font_size", _editor_font_size)
+	if _font_minus_btn:
+		_font_minus_btn.disabled = (_editor_font_size <= MIN_EDITOR_FONT_SIZE)
+	if _font_plus_btn:
+		_font_plus_btn.disabled = (_editor_font_size >= MAX_EDITOR_FONT_SIZE)
+
+
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _level_complete_popup and _level_complete_popup.visible:
+			_close_level_complete_popup()
+			get_viewport().set_input_as_handled()
+			return
+		if _level_select_overlay and _level_select_overlay.visible:
+			_close_level_select()
+			get_viewport().set_input_as_handled()
+			return
+		if _options_modal and _options_modal.visible:
+			return
+		if _pause_menu and not _pause_menu.visible:
+			_hide_hover_feedback()
+			_pause_menu.open_pause()
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseMotion:
 		if get_viewport().gui_get_hovered_control() != null:
 			_hide_hover_feedback()
+	elif event is InputEventKey and event.pressed and event.is_command_or_control_pressed():
+		var k: Key = event.keycode
+		if k == KEY_PLUS or k == KEY_EQUAL or k == KEY_KP_ADD:
+			_change_editor_font_size(2)
+			get_viewport().set_input_as_handled()
+		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+			_change_editor_font_size(-2)
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1358,7 +1496,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hovered_grid = camera.screen_to_grid(mm.position)
 			if _hovered_grid.x >= 0 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH and _hovered_grid.y >= 0 and _hovered_grid.y < VoxelWorld.WORLD_HEIGHT:
 				var in_editable_bounds: bool = _hovered_grid.x >= 1 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH - 1 and _hovered_grid.y >= 1
-				_hover_cursor.visible = in_editable_bounds
+				_hover_cursor.visible = _is_creative_mode and in_editable_bounds
 				_hover_cursor.position = world.grid_to_world(_hovered_grid, 0.0)
 				_update_hover_tooltip(_hovered_grid, mm.position)
 			else:
@@ -1371,20 +1509,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			if focus_owner:
 				focus_owner.release_focus()
 
-			var click_grid: Vector2i = camera.screen_to_grid(mb.position)
-			if click_grid.x >= 1 and click_grid.x < VoxelWorld.WORLD_WIDTH - 1 and click_grid.y >= 1 and click_grid.y < VoxelWorld.WORLD_HEIGHT:
-				if not miner.occupies_cell(click_grid):
-					var existing: String = world.get_block(click_grid)
-					if existing == "air":
-						world.set_block(click_grid, _selected_brush_block)
-					elif existing != "bedrock":
-						world.set_block(click_grid, "air")
-						world.spawn_break_particles(click_grid, existing)
-						if not _is_running:
-							miner.apply_gravity()
-					_update_miner_info()
-					_update_hover_tooltip(click_grid, mb.position)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if _is_creative_mode:
+				var click_grid: Vector2i = camera.screen_to_grid(mb.position)
+				if click_grid.x >= 1 and click_grid.x < VoxelWorld.WORLD_WIDTH - 1 and click_grid.y >= 1 and click_grid.y < VoxelWorld.WORLD_HEIGHT:
+					if not miner.occupies_cell(click_grid):
+						var existing: String = world.get_block(click_grid)
+						if existing == "air":
+							world.set_block(click_grid, _selected_brush_block)
+						elif existing != "bedrock":
+							world.set_block(click_grid, "air")
+							world.spawn_break_particles(click_grid, existing)
+							if not _is_running:
+								miner.apply_gravity()
+						_update_miner_info()
+						_update_hover_tooltip(click_grid, mb.position)
+		elif _is_creative_mode and mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
 			var pick_grid: Vector2i = camera.screen_to_grid(mb.position)
 			var picked_block: String = world.get_block(pick_grid)
 			if picked_block != "air" and picked_block != "bedrock":
@@ -1411,9 +1550,6 @@ func _update_hover_tooltip(grid_pos: Vector2i, mouse_pos: Vector2) -> void:
 	var swatch_col: Color = VoxelWorld.BLOCK_COLORS.get(btype, p["border_strong"])
 	if btype == "air":
 		swatch_col = Color("#78A7FF")
-	var border_col: Color = BLOCK_BADGE_COLORS.get(btype, p["border_strong"])
-	if btype == "air":
-		border_col = p["border"]
 
 	_tooltip_swatch.color = swatch_col
 	_tooltip_name.text = btype.to_upper()

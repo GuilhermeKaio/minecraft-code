@@ -19,8 +19,6 @@ theme_override_constants/separation = 8
 
 [node name="PresetLabel" type="Label" parent="RootVBox/HeaderRow" unique_id=892894720]
 layout_mode = 2
-mouse_filter = 0
-mouse_default_cursor_shape = 13
 theme_override_font_sizes/font_size = 12
 text = "FASE"
 
@@ -56,45 +54,73 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
 
-[node name="CodeEdit" type="CodeEdit" parent="RootVBox/BodyContainer" unique_id=95640488]
+[node name="CodeEditContainer" type="Control" parent="RootVBox/BodyContainer" unique_id=95640487]
 custom_minimum_size = Vector2(320, 144)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="CodeEdit" type="CodeEdit" parent="RootVBox/BodyContainer/CodeEditContainer" unique_id=95640488]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 theme_override_font_sizes/font_size = 14
 gutters_draw_executing_lines = true
 gutters_draw_line_numbers = true
 indent_automatic = true
 auto_brace_completion_enabled = true
 
+[node name="FontControls" type="HBoxContainer" parent="RootVBox/BodyContainer/CodeEditContainer" unique_id=95640489]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -86.0
+offset_top = -40.0
+offset_right = -18.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 4
+
+[node name="FontMinusBtn" type="Button" parent="RootVBox/BodyContainer/CodeEditContainer/FontControls" unique_id=95640490]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Diminuir fonte (Ctrl + -)"
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "-"
+
+[node name="FontPlusBtn" type="Button" parent="RootVBox/BodyContainer/CodeEditContainer/FontControls" unique_id=95640491]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Aumentar fonte (Ctrl + +)"
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "+"
+
 [node name="ActionRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=761127934]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RunButton" type="Button" parent="RootVBox/BodyContainer/ActionRow" unique_id=1646366206]
+[node name="SpeedRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=2055206676]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RunButton" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1646366206]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 14
 text = "▶ Run"
-
-[node name="ResetButton" type="Button" parent="RootVBox/BodyContainer/ActionRow" unique_id=343899133]
-custom_minimum_size = Vector2(144, 40)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-text = "RESETAR MAPA"
-
-[node name="SpeedRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=2055206676]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="SpeedLabel" type="Label" parent="RootVBox/BodyContainer/SpeedRow" unique_id=938740472]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 11
-text = "VELOCIDADE"
 
 [node name="SpeedBtn0" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1454089370]
 custom_minimum_size = Vector2(56, 32)
@@ -132,6 +158,7 @@ theme_override_font_sizes/font_size = 12
 text = "10X"
 
 [node name="StatusPanel" type="PanelContainer" parent="RootVBox/BodyContainer" unique_id=383219428]
+visible = false
 layout_mode = 2
 
 [node name="StatusRow" type="HBoxContainer" parent="RootVBox/BodyContainer/StatusPanel" unique_id=868817855]
@@ -162,7 +189,6 @@ theme_override_constants/separation = 8
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 11
-text = "INVENTÁRIO & POSIÇÃO"
 
 [node name="PosBadge" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/TelemetryHeader" unique_id=1137961520]
 layout_mode = 2
@@ -180,11 +206,10 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 
 [node name="ResizeHandle" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/BottomRow" unique_id=1432763066]
+visible = false
 custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
 size_flags_vertical = 8
-mouse_filter = 0
-mouse_default_cursor_shape = 11
 theme_override_font_sizes/font_size = 16
 text = "◢"
 horizontal_alignment = 2

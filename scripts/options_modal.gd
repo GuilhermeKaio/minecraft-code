@@ -1,0 +1,236 @@
+class_name OptionsModal
+extends Control
+
+signal closed
+
+const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
+const GREY_FLAT_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_flat.png")
+const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_depth_flat.png")
+const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
+const BLUE_FLAT_TEX: Texture2D = preload("res://assets/ui/blue/button_rectangle_flat.png")
+const SLIDER_TRACK_TEX: Texture2D = preload("res://assets/ui/grey/slide_horizontal_grey.png")
+const SLIDER_FILL_TEX: Texture2D = preload("res://assets/ui/blue/slide_horizontal_color.png")
+const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle.png")
+
+@onready var _backdrop: ColorRect = $Backdrop
+@onready var _wrapper: VBoxContainer = $CenterContainer/OptionsWrapper
+@onready var _audio_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/AudioTabBtn
+@onready var _video_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/VideoTabBtn
+@onready var _controls_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/ControlsTabBtn
+@onready var _main_card: PanelContainer = $CenterContainer/OptionsWrapper/MainCard
+@onready var _header_panel: PanelContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/HeaderPanel
+@onready var _header_label: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/HeaderPanel/HeaderLabel
+@onready var _audio_grid: GridContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid
+@onready var _master_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MasterSlider
+@onready var _music_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MusicSlider
+@onready var _sfx_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/SfxSlider
+@onready var _mute_check: CheckButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MuteBox/MuteCheck
+@onready var _placeholder_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/PlaceholderLabel
+@onready var _cancel_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/CancelButton
+@onready var _apply_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/ApplyButton
+
+var _snapshot: Dictionary = {}
+var _active_tab: int = 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+	_ensure_bus("Music")
+	_ensure_bus("SFX")
+	_apply_styles()
+
+	_backdrop.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_cancel_and_close()
+	)
+	_audio_tab.pressed.connect(func() -> void: _select_tab(0))
+	_video_tab.pressed.connect(func() -> void: _select_tab(1))
+	_controls_tab.pressed.connect(func() -> void: _select_tab(2))
+
+	_master_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("Master", v))
+	_music_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("Music", v))
+	_sfx_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("SFX", v))
+	_mute_check.toggled.connect(func(m: bool) -> void: AudioServer.set_bus_mute(0, m))
+
+	_cancel_btn.pressed.connect(_cancel_and_close)
+	_apply_btn.pressed.connect(_apply_and_close)
+
+
+func open_options() -> void:
+	_snapshot = {
+		"master": _get_bus_linear("Master"),
+		"music": _get_bus_linear("Music"),
+		"sfx": _get_bus_linear("SFX"),
+		"mute": AudioServer.is_bus_mute(0),
+	}
+	_master_slider.set_value_no_signal(_snapshot["master"])
+	_music_slider.set_value_no_signal(_snapshot["music"])
+	_sfx_slider.set_value_no_signal(_snapshot["sfx"])
+	_mute_check.set_pressed_no_signal(_snapshot["mute"])
+	_select_tab(0)
+	visible = true
+	_wrapper.pivot_offset = _wrapper.size * 0.5
+	_wrapper.scale = Vector2(0.92, 0.92)
+	var tw := _wrapper.create_tween()
+	tw.tween_property(_wrapper, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_apply_btn.grab_focus()
+
+
+func _cancel_and_close() -> void:
+	if not visible:
+		return
+	if not _snapshot.is_empty():
+		_set_bus_linear("Master", _snapshot["master"])
+		_set_bus_linear("Music", _snapshot["music"])
+		_set_bus_linear("SFX", _snapshot["sfx"])
+		AudioServer.set_bus_mute(0, _snapshot["mute"])
+	visible = false
+	closed.emit()
+
+
+func _apply_and_close() -> void:
+	if not visible:
+		return
+	visible = false
+	closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		_cancel_and_close()
+		get_viewport().set_input_as_handled()
+
+
+func _select_tab(idx: int) -> void:
+	_active_tab = idx
+	_audio_grid.visible = (idx == 0)
+	_placeholder_lbl.visible = (idx != 0)
+	_style_tab(_audio_tab, idx == 0)
+	_style_tab(_video_tab, idx == 1)
+	_style_tab(_controls_tab, idx == 2)
+
+
+func _ensure_bus(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) == -1:
+		var idx: int = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, bus_name)
+		AudioServer.set_bus_send(idx, "Master")
+
+
+func _get_bus_linear(bus_name: String) -> float:
+	var idx: int = AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return 1.0
+	return db_to_linear(AudioServer.get_bus_volume_db(idx))
+
+
+func _set_bus_linear(bus_name: String, val: float) -> void:
+	var idx: int = AudioServer.get_bus_index(bus_name)
+	if idx != -1:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(val, 0.0001)))
+
+
+func _make_tex(tex: Texture2D, pad_h: int, pad_top: int, pad_bottom: int, has_depth: bool, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 8.0
+	sb.texture_margin_top = 8.0
+	sb.texture_margin_right = 8.0
+	sb.texture_margin_bottom = 12.0 if has_depth else 8.0
+	sb.content_margin_left = float(pad_h)
+	sb.content_margin_right = float(pad_h)
+	sb.content_margin_top = float(pad_top)
+	sb.content_margin_bottom = float(pad_bottom)
+	sb.modulate_color = tint
+	return sb
+
+
+func _style_tab(btn: Button, active: bool) -> void:
+	var tex: Texture2D = BLUE_FLAT_TEX if active else GREY_FLAT_TEX
+	var txt_col: Color = Color.WHITE if active else Color("#1A1A1A")
+	btn.add_theme_stylebox_override("normal", _make_tex(tex, 16, 8, 8, false, Color.WHITE))
+	btn.add_theme_stylebox_override("hover", _make_tex(tex, 16, 8, 8, false, Color(1.04, 1.04, 1.04, 1.0)))
+	btn.add_theme_stylebox_override("pressed", _make_tex(tex, 16, 8, 8, false, Color.WHITE))
+	btn.add_theme_stylebox_override("focus", _make_tex(tex, 16, 8, 8, false, Color.WHITE))
+	btn.add_theme_color_override("font_color", txt_col)
+	btn.add_theme_color_override("font_hover_color", txt_col)
+	btn.add_theme_color_override("font_pressed_color", txt_col)
+	btn.add_theme_color_override("font_focus_color", txt_col)
+
+
+func _style_action_btn(btn: Button, is_green: bool) -> void:
+	var tex_n: Texture2D = GREEN_BTN_TEX if is_green else GREY_PANEL_TEX
+	var tex_p: Texture2D = GREEN_FLAT_TEX if is_green else GREY_FLAT_TEX
+	var txt_col: Color = Color.WHITE if is_green else Color("#1A1A1A")
+	btn.add_theme_stylebox_override("normal", _make_tex(tex_n, 18, 10, 14, true, Color.WHITE))
+	btn.add_theme_stylebox_override("hover", _make_tex(tex_n, 18, 10, 14, true, Color(1.05, 1.05, 1.05, 1.0)))
+	btn.add_theme_stylebox_override("pressed", _make_tex(tex_p, 18, 12, 12, false, Color(0.93, 0.93, 0.93, 1.0)))
+	btn.add_theme_stylebox_override("focus", _make_tex(tex_n, 18, 10, 14, true, Color.WHITE))
+	btn.add_theme_color_override("font_color", txt_col)
+	btn.add_theme_color_override("font_hover_color", txt_col)
+	btn.add_theme_color_override("font_pressed_color", txt_col)
+	btn.add_theme_color_override("font_focus_color", txt_col)
+
+
+func _make_slider_grabber_tex() -> ImageTexture:
+	var w: int = 16
+	var h: int = 24
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var fill_col := Color("#1B9CE2")
+	var border_col := Color("#0D6E9E")
+	var r: float = 6.0
+	for y in range(h):
+		for x in range(w):
+			var px: float = float(x) + 0.5
+			var py: float = float(y) + 0.5
+			var cx: float = clampf(px, r + 1.0, float(w) - r - 1.0)
+			var cy: float = clampf(py, r + 1.0, float(h) - r - 1.0)
+			var dist: float = Vector2(px - cx, py - cy).length()
+			if dist <= r - 1.2:
+				img.set_pixel(x, y, fill_col)
+			elif dist <= r:
+				img.set_pixel(x, y, border_col)
+			elif dist <= r + 0.8:
+				var alpha: float = clampf(1.0 - (dist - r) / 0.8, 0.0, 1.0)
+				img.set_pixel(x, y, Color(border_col.r, border_col.g, border_col.b, alpha))
+	return ImageTexture.create_from_image(img)
+
+
+func _style_slider(slider: HSlider) -> void:
+	var track_sb := StyleBoxFlat.new()
+	track_sb.bg_color = Color("#F2F4F8")
+	track_sb.border_color = Color("#8E96A4")
+	track_sb.set_border_width_all(1)
+	track_sb.set_corner_radius_all(4)
+	track_sb.content_margin_top = 4.0
+	track_sb.content_margin_bottom = 4.0
+
+	var fill_sb := StyleBoxFlat.new()
+	fill_sb.bg_color = Color("#1B9CE2")
+	fill_sb.border_color = Color("#0D6E9E")
+	fill_sb.set_border_width_all(1)
+	fill_sb.set_corner_radius_all(4)
+	fill_sb.content_margin_top = 4.0
+	fill_sb.content_margin_bottom = 4.0
+
+	var grabber_tex := _make_slider_grabber_tex()
+	slider.add_theme_stylebox_override("slider", track_sb)
+	slider.add_theme_stylebox_override("grabber_area", fill_sb)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_sb)
+	slider.add_theme_icon_override("grabber", grabber_tex)
+	slider.add_theme_icon_override("grabber_highlight", grabber_tex)
+
+
+func _apply_styles() -> void:
+	_main_card.add_theme_stylebox_override("panel", _make_tex(GREY_PANEL_TEX, 4, 4, 8, true, Color.WHITE))
+	_header_panel.add_theme_stylebox_override("panel", _make_tex(GREEN_FLAT_TEX, 16, 12, 12, false, Color.WHITE))
+	_header_label.add_theme_color_override("font_color", Color.WHITE)
+	_style_action_btn(_cancel_btn, false)
+	_style_action_btn(_apply_btn, true)
+	_style_slider(_master_slider)
+	_style_slider(_music_slider)
+	_style_slider(_sfx_slider)
+	_mute_check.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_placeholder_lbl.add_theme_color_override("font_color", Color("#2E403B"))

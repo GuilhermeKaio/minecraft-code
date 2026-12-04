@@ -1,0 +1,197 @@
+[gd_scene format=3 uid="uid://f7m4q2w8x9r1p"]
+
+[ext_resource type="Script" path="res://scripts/options_modal.gd" id="1_opts"]
+
+[node name="OptionsModal" type="Control" unique_id=2021001001]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_opts")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=2021001002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.1, 0.14, 0.62)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=2021001003]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="OptionsWrapper" type="VBoxContainer" parent="CenterContainer" unique_id=2021001004]
+custom_minimum_size = Vector2(860, 420)
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="TabsRow" type="HBoxContainer" parent="CenterContainer/OptionsWrapper" unique_id=2021001005]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AudioTabBtn" type="Button" parent="CenterContainer/OptionsWrapper/TabsRow" unique_id=2021001006]
+custom_minimum_size = Vector2(126, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Áudio"
+
+[node name="VideoTabBtn" type="Button" parent="CenterContainer/OptionsWrapper/TabsRow" unique_id=2021001007]
+custom_minimum_size = Vector2(126, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Vídeo"
+
+[node name="ControlsTabBtn" type="Button" parent="CenterContainer/OptionsWrapper/TabsRow" unique_id=2021001008]
+custom_minimum_size = Vector2(140, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Controles"
+
+[node name="MainCard" type="PanelContainer" parent="CenterContainer/OptionsWrapper" unique_id=2021001009]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CardVBox" type="VBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard" unique_id=2021001010]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderPanel" type="PanelContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox" unique_id=2021001011]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+
+[node name="HeaderLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/HeaderPanel" unique_id=2021001012]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Opções"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BodyMargin" type="MarginContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox" unique_id=2021001013]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 28
+
+[node name="BodyVBox" type="VBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin" unique_id=2021001014]
+layout_mode = 2
+theme_override_constants/separation = 34
+
+[node name="AudioGrid" type="GridContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001015]
+layout_mode = 2
+theme_override_constants/h_separation = 36
+theme_override_constants/v_separation = 28
+columns = 4
+
+[node name="MasterLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001016]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Geral"
+vertical_alignment = 1
+
+[node name="MasterSlider" type="HSlider" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001017]
+custom_minimum_size = Vector2(240, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="MusicLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001018]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Música"
+vertical_alignment = 1
+
+[node name="MusicSlider" type="HSlider" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001019]
+custom_minimum_size = Vector2(240, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="SfxLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001020]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Efeitos"
+vertical_alignment = 1
+
+[node name="SfxSlider" type="HSlider" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001021]
+custom_minimum_size = Vector2(240, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+max_value = 1.0
+step = 0.01
+value = 1.0
+
+[node name="MuteLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001022]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Mudo"
+vertical_alignment = 1
+
+[node name="MuteBox" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid" unique_id=2021001023]
+layout_mode = 2
+alignment = 2
+
+[node name="MuteCheck" type="CheckButton" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MuteBox" unique_id=2021001024]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="PlaceholderLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001025]
+visible = false
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Em breve."
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FooterSpacer" type="Control" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001029]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="FooterRow" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001026]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 2
+
+[node name="CancelButton" type="Button" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow" unique_id=2021001027]
+custom_minimum_size = Vector2(156, 50)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Cancelar"
+
+[node name="ApplyButton" type="Button" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow" unique_id=2021001028]
+custom_minimum_size = Vector2(168, 50)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Aplicar"

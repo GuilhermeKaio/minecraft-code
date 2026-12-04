@@ -1,0 +1,108 @@
+[gd_scene format=3 uid="uid://d8p2w9m6q4r1s"]
+
+[ext_resource type="Script" path="res://scripts/pause_menu.gd" id="1_pause"]
+
+[node name="PauseMenu" type="Control" unique_id=2011001001]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_pause")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=2011001002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.1, 0.14, 0.62)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=2011001003]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PauseCard" type="PanelContainer" parent="CenterContainer" unique_id=2011001004]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="CardVBox" type="VBoxContainer" parent="CenterContainer/PauseCard" unique_id=2011001005]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderPanel" type="PanelContainer" parent="CenterContainer/PauseCard/CardVBox" unique_id=2011001006]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+
+[node name="HeaderLabel" type="Label" parent="CenterContainer/PauseCard/CardVBox/HeaderPanel" unique_id=2011001007]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Pausado"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BodyMargin" type="MarginContainer" parent="CenterContainer/PauseCard/CardVBox" unique_id=2011001008]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="MenuVBox" type="VBoxContainer" parent="CenterContainer/PauseCard/CardVBox/BodyMargin" unique_id=2011001009]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ResumeButton" type="Button" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox" unique_id=2011001010]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "Continuar"
+
+[node name="RestartButton" type="Button" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox" unique_id=2011001011]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "Reiniciar fase"
+
+[node name="OptionsButton" type="Button" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox" unique_id=2011001012]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "Opções"
+
+[node name="MenuButton" type="Button" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox" unique_id=2011001020]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "Sair para o menu"
+
+[node name="HintRow" type="HBoxContainer" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox" unique_id=2011001021]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="EscBadge" type="PanelContainer" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox/HintRow" unique_id=2011001022]
+layout_mode = 2
+
+[node name="EscLabel" type="Label" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox/HintRow/EscBadge" unique_id=2011001023]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "ESC"
+
+[node name="HintLabel" type="Label" parent="CenterContainer/PauseCard/CardVBox/BodyMargin/MenuVBox/HintRow" unique_id=2011001024]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "para continuar"

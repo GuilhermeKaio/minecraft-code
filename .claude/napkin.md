@@ -25,3 +25,7 @@
 ## User Directives
 1. **[2026-11-11] Keep PoC visuals minimalist (Whitebox/Low-poly) and UI as a retractable floating window**
    Do instead: Use solid-colored bordered cubes, a simple directional Miner model, and a collapsible floating code panel with Run and Reset buttons.
+2. **[2026-12-04] Always prefer native Godot 4.7 solutions using nodes, scenes, and Resources**
+   Do instead: Opt for native Godot 4.7 features and architecture (built-in nodes, `.tscn` scenes, and custom `.tres` `Resource`s) whenever possible rather than code-only abstractions or reinventing engine functionality.
+3. **[2026-12-04] Always program in English**
+   Do instead: Write all code—identifiers, class/node/file names, comments, docstrings, and debug logs—in English (reserve Portuguese only for player-facing UI text where applicable).

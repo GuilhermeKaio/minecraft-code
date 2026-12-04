@@ -5,6 +5,7 @@ signal state_changed
 
 const HEIGHT_BLOCKS: int = 2
 const BASE_STEP_DURATION: float = 0.42
+const MINE_HIT_INTERVAL_1X: float = 0.28
 
 var world: VoxelWorld
 var grid_pos: Vector2i = VoxelWorld.SPAWN_POS
@@ -18,6 +19,9 @@ var _anim_player: AnimationPlayer
 var _head_pivot: Node3D
 var _tool_pivot: Node3D
 var _active_tween: Tween
+var _hit_tween: Tween
+var _block_shake_tween: Tween
+var _active_mining_target: Vector2i = Vector2i(-1, -1)
 var _reset_token: int = 0
 
 
@@ -112,16 +116,21 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 	return null
 
 
-func _play_anim(anim_name: String, custom_speed: float = 1.0) -> void:
+func _play_anim(anim_name: String, custom_speed: float = 1.0, force_restart: bool = false) -> void:
 	if _anim_player == null:
 		return
+	var resolved_name: String = ""
 	if _anim_player.has_animation(anim_name):
-		if _anim_player.current_animation != anim_name or not _anim_player.is_playing():
-			_anim_player.play(anim_name, 0.1, custom_speed)
+		resolved_name = anim_name
 	elif _anim_player.has_animation("default/" + anim_name):
-		var full_name: String = "default/" + anim_name
-		if _anim_player.current_animation != full_name or not _anim_player.is_playing():
-			_anim_player.play(full_name, 0.1, custom_speed)
+		resolved_name = "default/" + anim_name
+	if resolved_name == "":
+		return
+	if force_restart:
+		_anim_player.play(resolved_name, 0.05, custom_speed)
+		_anim_player.seek(0.0, true)
+	elif _anim_player.current_animation != resolved_name or not _anim_player.is_playing():
+		_anim_player.play(resolved_name, 0.1, custom_speed)
 
 
 func _kill_active_tween() -> void:
@@ -131,9 +140,32 @@ func _kill_active_tween() -> void:
 	_active_tween = null
 
 
-func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictionary = {}) -> void:
+func _kill_mining_tweens() -> void:
+	if _hit_tween and _hit_tween.is_valid():
+		_hit_tween.kill()
+	_hit_tween = null
+	if _block_shake_tween and _block_shake_tween.is_valid():
+		_block_shake_tween.kill()
+	_block_shake_tween = null
+
+
+## Cancels any ongoing movement or progressive mining action and cleans up block crack overlays.
+func cancel_active_action() -> void:
 	_reset_token += 1
 	_kill_active_tween()
+	_kill_mining_tweens()
+	if _active_mining_target != Vector2i(-1, -1):
+		if world != null:
+			world.clear_block_crack(_active_mining_target, true)
+		_active_mining_target = Vector2i(-1, -1)
+	if _visual_root:
+		_visual_root.position = Vector3.ZERO
+		_visual_root.scale = Vector3.ONE
+	_play_anim("idle")
+
+
+func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictionary = {}) -> void:
+	cancel_active_action()
 	grid_pos = spawn_pos
 	facing = 1
 	if initial_inv.is_empty():
@@ -148,9 +180,6 @@ func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictio
 	else:
 		inventory = initial_inv.duplicate(true)
 	position = Vector3(float(grid_pos.x), float(grid_pos.y), 0.0)
-	if _visual_root:
-		_visual_root.position = Vector3.ZERO
-		_visual_root.scale = Vector3.ONE
 	_update_facing_visual()
 	_play_anim("idle")
 	state_changed.emit()
@@ -283,14 +312,14 @@ func _mine_offset(offset: Vector2i) -> bool:
 		return false
 
 	var mined_type: String = world.get_block(target)
-	await _tween_mine_strike(offset, target, token)
-	if token != _reset_token:
+	var completed: bool = await _perform_progressive_mine(offset, target, mined_type, token)
+	if not completed or token != _reset_token:
 		return false
 
 	world.set_block(target, "air")
 	world.spawn_break_particles(target, mined_type)
 	if mined_type in ["iron", "gold", "diamond", "wood"]:
-		var txt_col: Color = VoxelWorld.BLOCK_COLORS.get(mined_type, Color.WHITE).lightened(0.25)
+		var txt_col: Color = world.get_block_color(mined_type).lightened(0.25)
 		world.spawn_floating_text(target, "+1 " + mined_type.to_upper(), txt_col)
 	inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
 
@@ -440,8 +469,13 @@ func _play_squash_stretch(target_scale: Vector3, duration: float) -> void:
 	tw.tween_property(_visual_root, "scale", Vector3.ONE, duration * 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Returns the current simulation speed multiplier relative to BASE_STEP_DURATION.
+func get_speed_multiplier() -> float:
+	return BASE_STEP_DURATION / maxf(step_duration, 0.001)
+
+
 func _get_anim_speed(base_mult: float = 1.0) -> float:
-	return clampf((BASE_STEP_DURATION / maxf(step_duration, 0.01)) * base_mult, 0.4, 3.5)
+	return clampf(get_speed_multiplier() * base_mult, 0.4, 3.5)
 
 
 func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
@@ -490,26 +524,92 @@ func _tween_bump(bump_vec: Vector3, token: int) -> void:
 		_play_anim("idle")
 
 
-func _tween_mine_strike(offset: Vector2i, target: Vector2i, token: int) -> void:
+func _perform_progressive_mine(offset: Vector2i, target: Vector2i, block_type: String, token: int) -> bool:
 	if step_duration <= 0.001 or not is_inside_tree():
-		return
-	_play_anim("attack-melee-right", _get_anim_speed(1.1))
-	var block_node: MeshInstance3D = world.get_block_node(target) if world else null
-	var nudge := Vector3(float(offset.x) * 0.22, float(offset.y) * 0.22, 0.0)
-	_kill_active_tween()
-	_active_tween = create_tween()
-	_active_tween.tween_property(_visual_root, "position", nudge, step_duration * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if block_node:
-		_active_tween.parallel().tween_property(block_node, "scale", Vector3(0.08, 0.08, 0.08), step_duration * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_active_tween.tween_callback(func() -> void:
-			if is_instance_valid(block_node):
-				block_node.visible = false
-		)
-	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.25)
-	await _active_tween.finished
-	if token == _reset_token and _visual_root:
-		_visual_root.position = Vector3.ZERO
+		return true
+
+	var base_duration: float = maxf(world.get_block_break_duration(block_type), 0.1)
+	_active_mining_target = target
+	var block_node: MeshInstance3D = world.get_block_node(target)
+	var block_base_pos: Vector3 = world.grid_to_world(target, 0.0)
+
+	var elapsed_1x: float = 0.0
+	var next_hit_1x: float = 0.0
+	var hit_index: int = 0
+	var is_first_frame: bool = true
+
+	while elapsed_1x < base_duration:
+		if token != _reset_token or not is_inside_tree() or world == null:
+			_kill_mining_tweens()
+			if _active_mining_target == target:
+				_active_mining_target = Vector2i(-1, -1)
+			return false
+		if not get_tree().paused:
+			if step_duration <= 0.001:
+				break
+			if is_first_frame:
+				is_first_frame = false
+			else:
+				var frame_dt: float = minf(get_process_delta_time(), 0.05)
+				elapsed_1x += frame_dt * get_speed_multiplier()
+				if elapsed_1x >= base_duration:
+					break
+			var speed_mult: float = get_speed_multiplier()
+			var progress: float = clampf(elapsed_1x / base_duration, 0.0, 0.9999)
+			world.set_block_crack_progress(target, progress)
+			if elapsed_1x >= next_hit_1x:
+				_trigger_mine_hit(offset, target, block_type, block_node, block_base_pos, speed_mult, hit_index)
+				hit_index += 1
+				next_hit_1x += MINE_HIT_INTERVAL_1X
+		await get_tree().process_frame
+
+	_kill_mining_tweens()
+	if _active_mining_target == target:
+		_active_mining_target = Vector2i(-1, -1)
+	if token == _reset_token:
+		if _visual_root:
+			_visual_root.position = Vector3.ZERO
 		_play_anim("idle")
+		return true
+	return false
+
+
+func _trigger_mine_hit(
+	offset: Vector2i,
+	target: Vector2i,
+	block_type: String,
+	block_node: MeshInstance3D,
+	block_base_pos: Vector3,
+	speed_mult: float,
+	hit_index: int
+) -> void:
+	_play_anim("attack-melee-right", clampf(speed_mult * 1.35, 0.6, 5.0), true)
+
+	var hit_duration: float = clampf((MINE_HIT_INTERVAL_1X * 0.8) / maxf(speed_mult, 0.1), 0.03, 0.35)
+	if _visual_root:
+		if _hit_tween and _hit_tween.is_valid():
+			_hit_tween.kill()
+		var lunge := Vector3(float(offset.x) * 0.16, float(offset.y) * 0.16, 0.0)
+		_hit_tween = create_tween()
+		_hit_tween.tween_property(_visual_root, "position", lunge, hit_duration * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_hit_tween.tween_property(_visual_root, "position", Vector3.ZERO, hit_duration * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+	if world != null:
+		world.spawn_mine_chip_particles(target, block_type, offset)
+
+	if is_instance_valid(block_node):
+		if _block_shake_tween and _block_shake_tween.is_valid():
+			_block_shake_tween.kill()
+		var jitter_dir: float = 1.0 if hit_index % 2 == 0 else -1.0
+		var shake_pos: Vector3 = block_base_pos + Vector3(jitter_dir * 0.028, 0.018, 0.0)
+		var pulse_scale := Vector3(1.035, 0.965, 1.035)
+		_block_shake_tween = create_tween()
+		_block_shake_tween.set_parallel(true)
+		_block_shake_tween.tween_property(block_node, "position", shake_pos, hit_duration * 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_block_shake_tween.tween_property(block_node, "scale", pulse_scale, hit_duration * 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_block_shake_tween.chain().set_parallel(true)
+		_block_shake_tween.tween_property(block_node, "position", block_base_pos, hit_duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		_block_shake_tween.tween_property(block_node, "scale", Vector3.ONE, hit_duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
 func _tween_place_block(target: Vector2i, token: int) -> void:

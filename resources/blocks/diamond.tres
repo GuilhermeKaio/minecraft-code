@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BlockDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/block_definition.gd" id="1_block_def"]
+
+[resource]
+script = ExtResource("1_block_def")
+id = "diamond"
+display_name = "Diamond"
+color = Color(0.18, 0.82, 0.92, 1)
+top_highlight = 0.04
+mineable = true
+break_duration = 2.0

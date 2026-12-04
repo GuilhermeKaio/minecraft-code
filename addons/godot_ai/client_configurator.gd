@@ -25,6 +25,7 @@ const DshStrategy := preload("res://addons/godot_ai/clients/_dsh_strategy.gd")
 const CliStrategy := preload("res://addons/godot_ai/clients/_cli_strategy.gd")
 const ManualCommand := preload("res://addons/godot_ai/clients/_manual_command.gd")
 const CliFinder := preload("res://addons/godot_ai/clients/_cli_finder.gd")
+const RepairOwnership := preload("res://addons/godot_ai/utils/client_repair_ownership.gd")
 const MutationLock := preload("res://addons/godot_ai/utils/client_mutation_lock.gd")
 const WindowsPortReservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
 const PortResolver := preload("res://addons/godot_ai/utils/port_resolver.gd")
@@ -48,6 +49,8 @@ const MAX_PORT := 65535
 ## takes one or two probes, so this only bounds the worst case.
 const SUGGEST_PORT_MAX_PROBES := 64
 const SETTING_WS_PORT := "godot_ai/ws_port"
+const SETTING_V4_ENDPOINT_PORTS := "godot_ai/v4_endpoint_ports"
+const SETTING_AUTO_REPAIR := "godot_ai/auto_reconfigure_clients"
 const SETTING_STARTUP_TRACE := "godot_ai/log_startup_timing"
 const SETTING_KEEP_SERVER_ON_EXIT := "godot_ai/keep_server_on_exit"
 ## External cwd the user can set when an MCP client (Pi, code-server, …) reads
@@ -77,12 +80,101 @@ const _WINDOWS_STDIO_BOOTSTRAP := (
 
 ## Active HTTP port: user override (if in range) or `DEFAULT_HTTP_PORT`.
 static func http_port() -> int:
+	var override := v4_endpoint_ports_status()
+	if bool(override.present):
+		return int(override.get("http_port", 0))
 	return _read_port_setting(McpSettings.SETTING_HTTP_PORT, DEFAULT_HTTP_PORT)
 
 
 ## Active WebSocket port: user override (if in range) or `DEFAULT_WS_PORT`.
 static func ws_port() -> int:
+	var override := v4_endpoint_ports_status()
+	if bool(override.present):
+		return int(override.get("ws_port", 0))
 	return _read_port_setting(SETTING_WS_PORT, DEFAULT_WS_PORT)
+
+
+## An absent override preserves historical settings. A malformed present
+## override grants no endpoint; callers can surface its error before startup.
+static func v4_endpoint_ports_status() -> Dictionary:
+	var es := EditorInterface.get_editor_settings()
+	if es == null or not es.has_setting(SETTING_V4_ENDPOINT_PORTS):
+		return {"ok": true, "present": false}
+	var pair: Variant = es.get_setting(SETTING_V4_ENDPOINT_PORTS)
+	var invalid := {"ok": false, "present": true,
+		"error": "Invalid %s: set distinct integer http_port and ws_port values between %d and %d, or remove the override." % [SETTING_V4_ENDPOINT_PORTS, MIN_PORT, MAX_PORT]}
+	if not (pair is Dictionary) or pair.size() != 2:
+		return invalid
+	for key in ["http_port", "ws_port"]:
+		var value: Variant = pair.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)):
+			return invalid
+		if float(value) < MIN_PORT or float(value) > MAX_PORT or float(value) != float(int(value)):
+			return invalid
+	if int(pair.http_port) == int(pair.ws_port):
+		return invalid
+	return {"ok": true, "present": true, "http_port": int(pair.http_port), "ws_port": int(pair.ws_port)}
+
+
+## Call only after a verified successful upgrade and the activation barrier.
+## This selects independent ports, not authority over the legacy backend.
+static func prepare_major_upgrade_endpoints(from_version: String, to_version: String) -> Dictionary:
+	var previous := McpServerVersionCheck.version_tuple(from_version)
+	var installed := McpServerVersionCheck.version_tuple(to_version)
+	if previous.is_empty() or installed.is_empty() or int(previous[0]) >= 4 or int(installed[0]) < 4:
+		return {"ok": true, "changed": false}
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return {"ok": false, "error": "upgrade endpoint selection requires the main thread"}
+	var existing := v4_endpoint_ports_status()
+	if not bool(existing.ok) or bool(existing.present):
+		existing["changed"] = false
+		return existing
+	var es := EditorInterface.get_editor_settings()
+	if es == null:
+		return {"ok": false, "error": "EditorSettings is unavailable"}
+	var legacy_http := _read_port_setting(McpSettings.SETTING_HTTP_PORT, DEFAULT_HTTP_PORT)
+	var legacy_ws := _read_port_setting(SETTING_WS_PORT, DEFAULT_WS_PORT)
+	var occupancy := PortResolver.windows_listener_snapshot() if OS.get_name() == "Windows" else {}
+	if OS.get_name() == "Windows" and not occupancy.known:
+		return {"ok": false, "error": "Windows could not query listening ports; retry endpoint selection."}
+	var selected: Array[int] = []
+	var candidate := legacy_http + 1 if legacy_http < MAX_PORT else MIN_PORT
+	candidate = WindowsPortReservation.suggest_non_excluded_port(candidate, MAX_PORT - candidate + 1, MAX_PORT)
+	var reserved_output := str(WindowsPortReservation._get_cached_excluded_output().get("text", ""))
+	for _probe in range(SUGGEST_PORT_MAX_PROBES):
+		candidate = WindowsPortReservation.suggest_non_excluded_port_from_output(reserved_output, candidate, MAX_PORT - candidate + 1, MAX_PORT)
+		if candidate < MIN_PORT or candidate > MAX_PORT:
+			break
+		if candidate not in [legacy_http, legacy_ws] and not selected.has(candidate) and PortResolver.can_bind_local_port(candidate):
+			var available: bool
+			if OS.get_name() == "Windows":
+				available = PortResolver.windows_port_occupancy(candidate, occupancy) == PortResolver.PortOccupancy.FREE
+			else:
+				available = not PortResolver.is_port_in_use(candidate)
+			if available:
+				selected.append(candidate)
+				if selected.size() == 2:
+					break
+		candidate += 1
+		if candidate > MAX_PORT:
+			candidate = MIN_PORT
+	if selected.size() != 2:
+		return {"ok": false, "error": "No independent HTTP/WebSocket port pair was available for this major upgrade."}
+	if OS.get_name() == "Windows":
+		occupancy = PortResolver.windows_listener_snapshot()
+		if not occupancy.known:
+			return {"ok": false, "error": "Windows could not query listening ports; retry endpoint selection."}
+	for port in selected:
+		var available: bool
+		if OS.get_name() == "Windows":
+			available = PortResolver.windows_port_occupancy(port, occupancy) == PortResolver.PortOccupancy.FREE
+		else:
+			available = not PortResolver.is_port_in_use(port)
+		if WindowsPortReservation.parse_excluded(reserved_output, port) or not PortResolver.can_bind_local_port(port) or not available:
+			return {"ok": false, "error": "The selected upgrade port %d became unavailable; retry endpoint selection." % port}
+	var pair := {"http_port": selected[0], "ws_port": selected[1]}
+	es.set_setting(SETTING_V4_ENDPOINT_PORTS, pair)
+	return {"ok": true, "changed": true, "http_port": selected[0], "ws_port": selected[1]}
 
 
 static func http_url() -> String:
@@ -119,6 +211,7 @@ static func ensure_settings_registered() -> void:
 	_register_port_setting(es, McpSettings.SETTING_HTTP_PORT, DEFAULT_HTTP_PORT)
 	_register_port_setting(es, SETTING_WS_PORT, DEFAULT_WS_PORT)
 	_register_bool_setting(es, SETTING_STARTUP_TRACE, false)
+	_register_bool_setting(es, SETTING_AUTO_REPAIR, false)
 	_register_bool_setting(es, SETTING_KEEP_SERVER_ON_EXIT, false)
 	_register_string_setting(es, McpSettings.SETTING_EXCLUDED_DOMAINS, "")
 	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, true)
@@ -320,6 +413,8 @@ static func capture_launch_context(endpoint_policy: Dictionary = {}) -> Dictiona
 		"platform": OS.get_name(),
 		"server_url": "http://127.0.0.1:%d/mcp" % captured_http_port,
 		"project_roots": capture_project_roots(),
+		"owner_project": ProjectSettings.globalize_path("res://").simplify_path(),
+		"external_client_cwd": str(_editor_setting_lookup(SETTING_EXTERNAL_CLIENT_CWD)),
 		## The opt-out must ride the attach argv: the client spawns the bridge
 		## (and the bridge its backend) with no editor in the loop, so the
 		## env-injection path in server_lifecycle.gd never runs for them.
@@ -364,6 +459,10 @@ static func apply_endpoint_settings(changes: Dictionary) -> Dictionary:
 				if not (value is String):
 					return {"ok": false, "error": "excluded domains must be text"}
 				normalized[McpSettings.SETTING_EXCLUDED_DOMAINS] = _canonicalize_excluded_domains(value)
+			"auto_reconfigure_clients":
+				if not value is bool:
+					return {"ok": false, "error": "automatic repair preference must be boolean"}
+				normalized[SETTING_AUTO_REPAIR] = value
 			"telemetry_enabled":
 				if not (value is bool):
 					return {"ok": false, "error": "telemetry preference must be boolean"}
@@ -379,7 +478,15 @@ static func apply_endpoint_settings(changes: Dictionary) -> Dictionary:
 				return {"ok": false, "error": "unknown endpoint setting: %s" % key}
 	var next_http := int(normalized.get(McpSettings.SETTING_HTTP_PORT, http_port()))
 	var next_ws := int(normalized.get(SETTING_WS_PORT, ws_port()))
-	if next_http == next_ws:
+	var override := v4_endpoint_ports_status()
+	var ports_changed := normalized.has(McpSettings.SETTING_HTTP_PORT) or normalized.has(SETTING_WS_PORT)
+	if bool(override.present) and ports_changed:
+		if next_http < MIN_PORT or next_http > MAX_PORT or next_ws < MIN_PORT or next_ws > MAX_PORT:
+			return {"ok": false, "error": "A complete valid HTTP/WebSocket pair is required to repair the v4 override."}
+		normalized.erase(McpSettings.SETTING_HTTP_PORT)
+		normalized.erase(SETTING_WS_PORT)
+		normalized[SETTING_V4_ENDPOINT_PORTS] = {"http_port": next_http, "ws_port": next_ws}
+	if next_http == next_ws and (ports_changed or not bool(override.present)):
 		return {"ok": false, "error": "HTTP and WebSocket ports must differ"}
 	var es := EditorInterface.get_editor_settings()
 	if es == null:
@@ -455,13 +562,17 @@ static func allow_hosts() -> String:
 ## "free" honest on macOS/Linux, where the reservation table is empty but the
 ## next port up may still be occupied — the same suggestion feeds the dock
 ## crash body, the port-picker spinbox, and the non-recoverable INCOMPATIBLE
-## log line. Falls back to the clamped candidate if nothing in the window
-## clears both checks (caller surfaces it as a best-effort hint; the user can
-## retry or pick another). Best-effort by nature: a TOCTOU window remains
+## log line. Returns zero when discovery fails or no candidate is
+## available. A TOCTOU window remains
 ## between the probe and the caller actually binding the port. The bind probe
 ## is bounded to `SUGGEST_PORT_MAX_PROBES` attempts so this cold path can't
 ## stall on a pathological run of occupied ports.
-static func suggest_free_port(start: int, span: int = 2048) -> int:
+static func suggest_free_port(start: int, span: int = 2048, occupancy: Dictionary = {}) -> int:
+	if OS.get_name() == "Windows":
+		if occupancy.is_empty():
+			occupancy = PortResolver.windows_listener_snapshot()
+		if not occupancy.known:
+			return 0
 	var candidate := clampi(start, MIN_PORT, MAX_PORT - span + 1)
 	var limit := mini(candidate + span - 1, MAX_PORT)
 	var p := candidate
@@ -476,10 +587,11 @@ static func suggest_free_port(start: int, span: int = 2048) -> int:
 			break
 		p = not_reserved
 		probes += 1
-		if PortResolver.can_bind_local_port(p):
+		var occupied := OS.get_name() == "Windows" and PortResolver.windows_port_occupancy(p, occupancy) != PortResolver.PortOccupancy.FREE
+		if not occupied and PortResolver.can_bind_local_port(p):
 			return p
 		p += 1
-	return candidate
+	return 0
 
 
 # --- Client operations (string id) ---------------------------------------
@@ -501,7 +613,7 @@ static func client_display_name(id: String) -> String:
 ## reads `EditorInterface.get_editor_settings()`, which is main-thread-only.
 ## Empty defaults to the live server URL — appropriate for MCP-tool callers
 ## that always run on main.
-static func configure(id: String, url: String = "", launch_context: Dictionary = {}) -> Dictionary:
+static func configure(id: String, url: String = "", launch_context: Dictionary = {}, enroll_repair: bool = true) -> Dictionary:
 	if ClientRegistry.stale_session_detected():
 		return {"status": "error", "message": ClientRegistry.RESTART_TO_FINISH_UPDATE}
 	var client := ClientRegistry.get_by_id(id)
@@ -510,6 +622,12 @@ static func configure(id: String, url: String = "", launch_context: Dictionary =
 	if not client.automatic_config_edits:
 		return _manual_edit_result(client, "configure")
 	var path_error := _config_path_resolution_error(client)
+	if path_error.is_empty():
+		path_error = _config_write_error(client, "configure")
+	if path_error.is_empty():
+		path_error = _config_create_error(client)
+	if path_error.is_empty():
+		path_error = _credentials_error(client)
 	if not path_error.is_empty():
 		return {"status": "error", "message": path_error}
 	## Capture `url` once so a port flip in EditorSettings between write and
@@ -536,6 +654,13 @@ static func configure(id: String, url: String = "", launch_context: Dictionary =
 			"status": "error",
 			"message": str(claim.get("error", MutationLock.recovery_message())),
 		}
+	var prior_target := RepairOwnership.target(client, SERVER_NAME, _project_roots_from_context(context), str(context.get("external_client_cwd", "")))
+	var refresh_owned_baseline := false
+	if not enroll_repair and not prior_target.is_empty():
+		var prior_owner := RepairOwnership.read(prior_target)
+		if not prior_owner.is_empty() and prior_owner.get("project") == context.get("owner_project") and RepairOwnership.enabled(client, prior_target):
+			var prior_status := check_status_details_for_url_with_cli_path(id, url, "", context, prior_owner.launch)
+			refresh_owned_baseline = prior_status.get("status") == Client.Status.CONFIGURED
 	var result := _dispatch_configure(client, url, launch, context)
 	## Trust-but-verify: a strategy may report ok and have actually written the
 	## file, yet the entry is missing/stale on the read-back path — most often
@@ -545,7 +670,79 @@ static func configure(id: String, url: String = "", launch_context: Dictionary =
 	var verified := _verify_post_state(
 		client, result, Client.Status.CONFIGURED, url, "configure", launch, context
 	)
+	if (enroll_repair or refresh_owned_baseline) and verified.get("status") == "ok":
+		var target := RepairOwnership.target(client, SERVER_NAME, _project_roots_from_context(context), str(context.get("external_client_cwd", "")))
+		if not target.is_empty() and (enroll_repair or target == prior_target):
+			var enrolled := RepairOwnership.record(target, str(context.get("owner_project", "")), launch_for_client(client, launch))
+			verified["repair_enrolled" if enroll_repair else "repair_baseline_refreshed"] = enrolled
+			if not enrolled:
+				verified["message"] = str(verified.get("message", "Configured.")) + " Automatic repair enrollment failed; Configure again to enroll."
 	return _finish_client_mutation(claim, verified)
+
+
+## A read-only scheduling hint, never mutation authority. Rechecked under the lock.
+static func repair_attempt_key(id: String, context: Dictionary, launch: Dictionary) -> String:
+	var client := ClientRegistry.get_by_id(id)
+	if client == null:
+		return ""
+	var target := RepairOwnership.target(client, SERVER_NAME, _project_roots_from_context(context), str(context.get("external_client_cwd", "")))
+	var stored := RepairOwnership.read(target)
+	if stored.is_empty() or stored.get("project") != context.get("owner_project"):
+		return ""
+	return (JSON.stringify(target) + JSON.stringify(launch)).sha256_text()
+
+
+static func repair(id: String, context: Dictionary, cancelled: Callable = Callable()) -> Dictionary:
+	var client := ClientRegistry.get_by_id(id)
+	if client == null or ClientRegistry.stale_session_detected():
+		return {"status": "skipped", "message": "Automatic repair unavailable; use Configure."}
+	var launch := launch_for_client(client, resolve_attach_launch(context))
+	var claim := MutationLock.acquire(id, "repair")
+	if not bool(claim.get("ok", false)):
+		return {"status": "error", "message": str(claim.get("error", MutationLock.recovery_message()))}
+	var result := _repair_locked(client, context, launch, cancelled)
+	return _finish_client_mutation(claim, result)
+
+
+static func _repair_locked(client: Client, context: Dictionary, launch: Dictionary, cancelled: Callable) -> Dictionary:
+	var skipped := {"status": "skipped", "message": "Automatic repair skipped; use Configure to review this entry."}
+	var target := RepairOwnership.target(client, SERVER_NAME, _project_roots_from_context(context), str(context.get("external_client_cwd", "")))
+	var stored := RepairOwnership.read(target)
+	if stored.is_empty() or stored.get("project") != context.get("owner_project") or not RepairOwnership.enabled(client, target):
+		return skipped
+	if client.config_type == "toml":
+		var validation := RepairOwnership.validate_toml(str(target.path), cancelled)
+		if not validation.is_empty():
+			if validation.get("status") == "cancelled":
+				validation["mutation_started"] = false
+			return validation
+	var url := server_url_from(context)
+	var prior := check_status_details_for_url_with_cli_path(client.id, url, "", context, stored.launch)
+	if prior.get("status") != Client.Status.CONFIGURED:
+		return skipped
+	if not _config_write_error(client, "configure").is_empty() or not _credentials_error(client).is_empty():
+		return skipped
+	if cancelled.is_valid() and cancelled.call():
+		return {"status": "cancelled", "mutation_started": false, "message": "Automatic repair cancelled before writing."}
+	var current := check_status_details_for_url_with_cli_path(client.id, url, "", context, launch)
+	if current.get("status") == Client.Status.CONFIGURED:
+		return {"status": "unchanged", "message": "Client configuration is current."}
+	if not bool(launch.get("ok", false)):
+		return skipped
+	if cancelled.is_valid() and cancelled.call():
+		return {"status": "cancelled", "mutation_started": false, "message": "Automatic repair cancelled before writing."}
+	var result := (
+		JsonStrategy.configure(client, SERVER_NAME, url, launch, _project_roots_from_context(context))
+		if client.config_type == "cli"
+		else _dispatch_configure(client, url, launch, context)
+	)
+	var verified := _verify_post_state(client, result, Client.Status.CONFIGURED, url, "repair", launch, context)
+	if verified.get("status") == "ok":
+		if RepairOwnership.record(target, str(context.get("owner_project", "")), launch):
+			verified["message"] = "Configuration repaired; reload the client’s MCP connection."
+		else:
+			verified["message"] = "Configuration repaired, but ownership refresh failed; use Configure before the next automatic repair."
+	return verified
 
 
 static func check_status(id: String) -> Client.Status:
@@ -566,10 +763,10 @@ static func check_status_for_url_with_cli_path(
 
 ## True when <id>'s stored entry verifies EXACTLY against the launch this
 ## editor would have rendered at `from_version` — same ports, exclusions,
-## telemetry flag, command shape; nothing differs but the version pin. This
-## is the post-update auto-repin gate: only such entries are provably "what
-## Configure wrote before the update", so rewriting them to the current
-## version restores the user's own prior intent. Anything else — entries
+## telemetry flag, command shape. A retained backup's version-bound policy
+## also permits the known previous cutoff (including a legacy absent cutoff).
+## This is the post-update auto-repin gate: exact old launch readback permits
+## rewriting its version and dependency policy to the current release. Anything else — entries
 ## pointing at another editor's ports (the smoke-fixture blast radius that
 ## motivated this gate), hand-edits, changed settings — stays untouched for
 ## the drift banner's human click. An empty `from_version` (marker written
@@ -610,7 +807,13 @@ static func entry_drift_is_version_pin_only(
 	## version, so URL-mode entries can never be version-pin-only drift and
 	## correctly fail this check.
 	var url := str(context.get("server_url", http_url()))
-	var status := check_status_for_url_with_cli_path(id, url, "", old_context)
+	var previous_launch := UvResolution.previous_launch_for_verification(
+		resolve_attach_launch(old_context), context.get("previous_dependency_policy", {})
+	)
+	if not bool(previous_launch.get("ok", false)):
+		return false
+	var details := check_status_details_for_url_with_cli_path(id, url, "", old_context, previous_launch)
+	var status: int = details.get("status", Client.Status.ERROR)
 	return status == Client.Status.CONFIGURED
 
 
@@ -672,6 +875,11 @@ static func warm_env_snapshot(endpoint_policy: Dictionary = {}) -> void:
 		for env_name in [client.get("config_file_env"), client.get("config_home_env")]:
 			if env_name is String and not env_name.is_empty() and not extras.has(env_name):
 				extras.append(env_name)
+		var scope_envs: Variant = client.get("config_scope_envs")
+		if scope_envs is PackedStringArray:
+			for env_name in scope_envs:
+				if not env_name.is_empty() and not extras.has(env_name):
+					extras.append(env_name)
 	McpPathTemplate.warm_env_snapshot(extras)
 	UvResolution.warm_environment()
 	_editor_setting_lookup(MODE_OVERRIDE_SETTING)
@@ -749,6 +957,8 @@ static func remove(id: String, url: String = "", launch_context: Dictionary = {}
 	if not client.automatic_config_edits:
 		return _manual_edit_result(client, "remove")
 	var path_error := _config_path_resolution_error(client)
+	if path_error.is_empty():
+		path_error = _config_write_error(client, "remove")
 	if not path_error.is_empty():
 		return {"status": "error", "message": path_error}
 	if url.is_empty():
@@ -772,10 +982,15 @@ static func remove(id: String, url: String = "", launch_context: Dictionary = {}
 			"status": "error",
 			"message": str(claim.get("error", MutationLock.recovery_message())),
 		}
+	var repair_target := RepairOwnership.target(client, SERVER_NAME, _project_roots_from_context(context), str(context.get("external_client_cwd", "")))
 	var result := _dispatch_remove(client, context)
 	var verified := _verify_post_state(
 		client, result, Client.Status.NOT_CONFIGURED, url, "remove", launch, context
 	)
+	if verified.get("status") == "ok" and not repair_target.is_empty():
+		var record_path := RepairOwnership.record_path(repair_target)
+		if FileAccess.file_exists(record_path) and DirAccess.remove_absolute(record_path) != OK:
+			verified["message"] = str(verified.get("message", "Removed.")) + " Could not remove the automatic repair ownership record."
 	return _finish_client_mutation(claim, verified)
 
 
@@ -787,6 +1002,49 @@ static func _config_path_resolution_error(client: Client) -> String:
 	if client.config_type == "cli":
 		return ""
 	return str(client.resolved_config_path_details().get("error", ""))
+
+
+## Why Configure must not create this client's file although status may still
+## read the path: `create_error` in `McpClient`'s candidate rules. Kept apart
+## from the function above, whose signature `script/local-self-update-smoke`
+## patches by exact match, in release trees as well as this one.
+static func _config_create_error(client: Client) -> String:
+	if client.config_type == "cli":
+		return ""
+	return str(client.resolved_config_path_details().get("create_error", ""))
+
+
+## Why neither Configure nor Remove may touch this client's file: this editor's
+## Flatpak sandbox does not share it with the host (`McpClient.config_write_error`,
+## or the CLI strategy's own rule for a client that writes through its CLI, where
+## Configure and Remove differ). Every strategy refuses on it too; checking here
+## puts the refusal ahead of launcher discovery and the lock.
+static func _config_write_error(client: Client, action: String) -> String:
+	if client.config_type == "cli":
+		if action == "configure":
+			return CliStrategy.configure_write_error(client)
+		return CliStrategy.remove_write_error(client)
+	return client.config_write_error()
+
+
+## Why Configure must not write an attach entry although the client's file is
+## writable: this editor's Flatpak sandbox keeps Godot AI's credentials where
+## the bridge that entry launches does not look. A missing entry is better
+## than one known to be broken. Remove is not held to it.
+static func _credentials_error(client: Client) -> String:
+	if client.command_shape == Client.CommandShape.NONE:
+		return ""
+	if not McpPathTemplate.flatpak_hides_credentials():
+		return ""
+	var app_id := McpPathTemplate.flatpak_app_id()
+	return (
+		"Godot runs in a Flatpak sandbox that keeps Godot AI's credentials to "
+		+ "itself, so the bridge %s starts could not connect and nothing was "
+		+ "changed. Run `flatpak override --user "
+		+ "--filesystem=xdg-config/godot-ai:create %s`, restart Godot, and try "
+		+ "again. docs/steam-capability-directory.md covers the other ways to "
+		+ "share them."
+	) % [client.display_name, app_id if not app_id.is_empty() else "<Godot's Flatpak ID>"]
 
 
 # --- Strategy dispatch + verify (testable seam) --------------------------
@@ -1132,6 +1390,16 @@ static func manual_command(id: String) -> String:
 	)
 	if cmd.is_empty():
 		return cmd
+	## The path above is the one outside Flatpak. When this sandboxed editor
+	## cannot see where a Flatpak build keeps the same file, that may be the
+	## wrong one for this user, and this text is all a refused Configure (or a
+	## manual-only client) leaves them to go on.
+	var hidden_paths: Variant = path_resolution.get("hidden_paths", null)
+	if hidden_paths is PackedStringArray and not hidden_paths.is_empty():
+		cmd += (
+			"\n\nA Flatpak build keeps this file at %s instead. Godot's own Flatpak "
+			+ "sandbox cannot see it, so edit that one if it is the build you use."
+		) % " or ".join(hidden_paths)
 	## #507: when the allow-host opt-in names a non-loopback range, also
 	## surface the LAN URL so the user can copy-paste the right address into
 	## a remote agent. Informational only — configure/remove still WRITE the
@@ -1440,13 +1708,41 @@ static func _resolve_consoleless_python(
 			if int(probe.get("exit_code", -1)) == 0:
 				var python := str(probe.get("stdout", "")).strip_edges()
 				if not python.is_empty():
-					var managed_pythonw := python.get_base_dir().path_join("pythonw.exe")
-					if FileAccess.file_exists(managed_pythonw):
+					var managed_pythonw := _consoleless_python_for_interpreter(python)
+					if not managed_pythonw.is_empty():
 						return managed_pythonw
 
 	## A system Python GUI launcher is sufficient for the non-dev bootstrap;
 	## it does not import godot_ai itself.
 	return CliFinder.find(["pythonw.exe"])
+
+
+## uv can return a launcher in ~/.local/bin whose GUI interpreter lives in
+## the managed Python installation. Ask that interpreter for its base path.
+## The optional result keeps tests independent of installed executables.
+static func _consoleless_python_for_interpreter(
+	python: String, probe_result: Dictionary = {}
+) -> String:
+	if not python.is_absolute_path() or not FileAccess.file_exists(python):
+		return ""
+	var sibling := python.get_base_dir().path_join("pythonw.exe")
+	if FileAccess.file_exists(sibling):
+		return sibling
+	var probe := probe_result
+	if probe.is_empty():
+		probe = McpCliExec.run(
+			python, ["-I", "-c", "import sys; print(getattr(sys, '_base_executable', sys.executable))"],
+			_DISCOVERY_TIMEOUT_MS, false
+		)
+	if int(probe.get("exit_code", -1)) != 0 or not probe.get("stdout") is String:
+		return ""
+	var base_python := str(probe["stdout"]).strip_edges()
+	if base_python.contains("\n") or base_python.contains("\r"):
+		return ""
+	if not base_python.is_absolute_path() or not FileAccess.file_exists(base_python):
+		return ""
+	var base_pythonw := base_python.get_base_dir().path_join("pythonw.exe")
+	return base_pythonw if FileAccess.file_exists(base_pythonw) else ""
 
 
 static func _system_version_from_probe(probe: Dictionary) -> Dictionary:
@@ -1540,7 +1836,7 @@ static func _is_symlink(path: String) -> bool:
 	return dir.is_link(path)
 
 
-static func get_server_command() -> Array[String]:
+static func get_server_command(trace: Callable = Callable()) -> Array[String]:
 	## `mode_override() == "user"` skips the dev_venv tier even when a nearby
 	## .venv exists — the override then becomes an actual workaround for
 	## the "user venv misidentified as dev checkout" bug, not just a
@@ -1551,7 +1847,7 @@ static func get_server_command() -> Array[String]:
 			print("MCP | using dev venv: %s" % venv_python)
 			return [venv_python, "-m", "godot_ai"]
 
-	var uvx := find_uvx()
+	var uvx := find_uvx(trace)
 	if not uvx.is_empty():
 		var version := get_plugin_version()
 		## PEP 440 local build tags (e.g. 3.0.2+local.1) are not on PyPI.
@@ -1574,12 +1870,20 @@ static func get_server_command() -> Array[String]:
 			)
 		else:
 			print("MCP | using uvx (godot-ai==%s)" % pypi_version)
+		## Only consult an already-cached probe: this path must not add a
+		## subprocess. The dock probes uv on startup, so the cache is normally
+		## warm by the time a launch is attempted (#1242).
+		if _uv_version_searched and UvResolution.uv_version_too_old(_uv_version_cache):
+			push_warning(
+				"MCP | %s is older than %s and rejects Godot AI's launch options; update uv (`uv self update`) and restart the editor."
+				% [_uv_version_cache, UvResolution.MIN_UV_VERSION]
+			)
 		var cmd: Array[String] = [uvx]
 		cmd.append_array(UvResolution.args())
 		cmd.append_array(["--from", "godot-ai==%s" % pypi_version, "godot-ai"])
 		return cmd
 
-	var system_cmd := _find_system_install()
+	var system_cmd := _find_system_install(trace)
 	if not system_cmd.is_empty():
 		print("MCP | using system install: %s" % system_cmd)
 		return [system_cmd]
@@ -1610,8 +1914,8 @@ static func get_server_launch_mode() -> String:
 const PREWARM_TIMEOUT_MS := 180000
 
 
-static func find_uvx() -> String:
-	return CliFinder.find(_uvx_cli_names())
+static func find_uvx(trace: Callable = Callable()) -> String:
+	return CliFinder.find(_uvx_cli_names(), trace)
 
 
 ## Pure argv builder for the pre-warm spawn, split out so tests can pin the
@@ -1949,11 +2253,11 @@ static func find_worktree_src_dir(start_dir: String) -> String:
 ## directly: the finder adds the well-known-install-dirs and login-shell
 ## PATH tiers plus its per-exe cache, and this drops the private
 ## `_pick_best_path` cross-class reach (#711).
-static func _find_system_install() -> String:
+static func _find_system_install(trace: Callable = Callable()) -> String:
 	## Built with append, not a ternary of untyped literals — assigning a
 	## ternary's Array to Array[String] is a runtime error on newer Godot
 	## builds (same idiom as _uvx_cli_names above).
 	var names: Array[String] = ["godot-ai"]
 	if OS.get_name() == "Windows":
 		names.push_front("godot-ai.exe")
-	return CliFinder.find(names)
+	return CliFinder.find(names, trace)

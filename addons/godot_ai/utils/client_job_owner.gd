@@ -6,8 +6,8 @@ extends Node
 ## The Dock is replaceable UI. Threads cannot share that lifetime: a timed-out
 ## probe or package pre-warm can outlive the panel that requested it, and
 ## destroying a live Godot Thread corrupts the GDScript VM. This node therefore
-## owns both worker pools, their cancellation, phases, and one action slot per
-## client until its Thread has been joined. It publishes copied value snapshots
+## owns both worker pools, their cancellation, phases, and one mutation slot
+## until its Thread has been joined. It publishes copied value snapshots
 ## and outcomes; it never retains the Dock, plugin, lifecycle, or update manager.
 
 const Client := preload("res://addons/godot_ai/clients/_base.gd")
@@ -20,6 +20,7 @@ const CliStrategy := preload("res://addons/godot_ai/clients/_cli_strategy.gd")
 const RefreshState := preload("res://addons/godot_ai/utils/mcp_client_refresh_state.gd")
 const MutationLock := preload("res://addons/godot_ai/utils/client_mutation_lock.gd")
 
+const MAX_REPAIR_ATTEMPTS := 128
 const STATUS_COOLDOWN_MSEC := 15 * 1000
 const STATUS_TIMEOUT_MSEC := 30 * 1000
 ## One scoped CLI configure may run three bounded cleanup commands, one write,
@@ -40,6 +41,12 @@ signal post_update_repin_completed(result: Dictionary)
 signal action_completed(client_id: String, action: String, result: Dictionary, prewarm: Dictionary)
 signal action_timed_out(client_id: String, action: String, detail: String)
 
+var _repair_generation := 0
+var _repair_allowed := false
+var _repair_attempts := {}
+var _repair_keys_in_flight := {}
+var _repair_admissions := 0
+
 var _accepting_work := false
 var _client_health_blocked := false
 var _client_ids: Array[String] = []
@@ -57,6 +64,7 @@ var _refresh_generation := 0
 var _mcp_status_waiters: Dictionary = {}
 
 var _action_threads: Dictionary = {}
+var _pending_actions: Array[Dictionary] = []
 var _action_started_msec: Dictionary = {}
 var _action_names: Dictionary = {}
 var _action_request_ids: Dictionary = {}
@@ -106,7 +114,7 @@ func _ready() -> void:
 
 
 func _has_work_in_flight() -> bool:
-	return _post_update_thread != null or _refresh_thread != null or not _action_threads.is_empty()
+	return _post_update_thread != null or _refresh_thread != null or not _action_threads.is_empty() or not _pending_actions.is_empty()
 
 
 ## Construction is inert. The composition root calls activate only after its
@@ -126,10 +134,58 @@ func set_client_health_blocked(blocked: bool) -> void:
 		_retry_deferred_refresh()
 
 
+func set_repair_allowed(allowed: bool) -> void:
+	if _repair_allowed == allowed:
+		return
+	_repair_allowed = allowed
+	_repair_generation += 1
+	if allowed:
+		var ids: Array[String] = []
+		ids.assign(ClientConfigurator.client_ids())
+		request_status_refresh(ids, true)
+	else:
+		for pending in _pending_actions.duplicate():
+			if pending.action == "repair":
+				cancel_pending_action(str(pending.client_id))
+		for client_id in _action_names:
+			if _action_names[client_id] == "repair":
+				_set_action_cancelled(str(client_id), true)
+
+
+func _queue_repairs(results: Dictionary) -> void:
+	if not _repair_allowed or not _accepting_work or _client_health_blocked or _repair_admissions >= MAX_REPAIR_ATTEMPTS:
+		return
+	for client_id in results:
+		if _repair_admissions >= MAX_REPAIR_ATTEMPTS:
+			break
+		var result: Dictionary = results[client_id]
+		if int(result.get("repair_generation", -1)) != _repair_generation:
+			continue
+		var key := str(result.get("repair_attempt_key", ""))
+		if key.is_empty() or _repair_attempts.has(key) or result.get("status") != Client.Status.CONFIGURED_MISMATCH:
+			continue
+		if _repair_keys_in_flight.has(client_id):
+			continue
+		_repair_attempts[key] = true
+		_repair_keys_in_flight[client_id] = {"key": key, "generation": _repair_generation}
+		_repair_admissions += 1
+		if not request_action(str(client_id), "repair"):
+			_repair_keys_in_flight.erase(client_id)
+			_repair_attempts.erase(key)
+			_repair_admissions -= 1
+
+
 func snapshot() -> Dictionary:
 	var busy: Array[String] = []
+	var names := _action_names.duplicate(true)
+	var phases := _read_action_phases()
 	for client_id in _action_threads:
 		busy.append(String(client_id))
+	for pending in _pending_actions:
+		var client_id := str(pending.client_id)
+		busy.append(client_id)
+		names[client_id] = pending.action
+		phases[client_id] = "queued"
 	busy.sort()
 	return {
 		"accepting_work": _accepting_work,
@@ -137,8 +193,8 @@ func snapshot() -> Dictionary:
 		"refresh_completed": _refresh_completed_msec > 0,
 		"post_update_repin_running": _post_update_thread != null,
 		"busy_actions": busy,
-		"action_names": _action_names.duplicate(true),
-		"action_phases": _read_action_phases(),
+		"action_names": names,
+		"action_phases": phases,
 	}
 
 
@@ -154,6 +210,7 @@ func _process(_delta: float) -> void:
 	_poll_post_update_repin()
 	_poll_refresh()
 	_poll_actions()
+	_start_next_action()
 	_check_refresh_timeout()
 	_check_action_timeouts()
 	_retry_deferred_refresh()
@@ -166,6 +223,9 @@ func _process(_delta: float) -> void:
 func quiesce(deadline_msec: int = 0) -> Dictionary:
 	_accepting_work = false
 	_refresh_state = RefreshState.SHUTTING_DOWN
+	for pending in _pending_actions:
+		_finish_repair_attempt(str(pending.client_id), str(pending.action), {"status": "cancelled", "mutation_started": false})
+	_pending_actions.clear()
 	_publish_snapshot()
 	for client_id in _action_threads:
 		_set_action_cancelled(String(client_id), true)
@@ -181,6 +241,7 @@ func quiesce(deadline_msec: int = 0) -> Dictionary:
 		if thread != null:
 			_record_unproven_action_payload((thread as Thread).wait_to_finish())
 	_action_threads.clear()
+	_repair_keys_in_flight.clear()
 	_action_started_msec.clear()
 	_action_names.clear()
 	_action_request_ids.clear()
@@ -222,7 +283,8 @@ func resume_after_quiesce() -> void:
 ## supplies both versions; a mismatch with the code actually loaded fails
 ## closed before touching client config or starting the server.
 func begin_post_update_repin(
-	from_version: String, to_version: String, replace_owned_mismatches: bool = false
+	from_version: String, to_version: String, replace_owned_mismatches: bool = false,
+	previous_dependency_policy: Dictionary = {},
 ) -> Dictionary:
 	## `from_version` is empty when the closed-editor installer put v4 into a
 	## project that had no add-on: nothing was replaced, and owned client
@@ -259,6 +321,7 @@ func begin_post_update_repin(
 	var context := ClientConfigurator.capture_launch_context()
 	if context.is_empty():
 		return {"ok": false, "error": "Post-update launch context is unavailable."}
+	context["previous_dependency_policy"] = previous_dependency_policy.duplicate(true)
 	_set_post_update_cancelled(false)
 	_post_update_generation += 1
 	_post_update_thread = Thread.new()
@@ -357,7 +420,7 @@ func _run_post_update_repin(
 				"reason": "its godot-ai entry differs from what Configure wrote before the update",
 			})
 			continue
-		var configured := ClientConfigurator.configure(client_id, server_url, context)
+		var configured := ClientConfigurator.configure(client_id, server_url, context, false)
 		if str(configured.get("status", "error")) != "ok":
 			return _post_update_result(false, generation, configured_ids, repinned_ids,
 				"%s repin failed: %s" % [client_id, str(configured.get("message", "unknown error"))],
@@ -460,11 +523,13 @@ func request_mcp_action(request_id: String, client_id: String, action: String) -
 
 
 func _start_action(client_id: String, action: String, request_id: String) -> Dictionary:
+	if action == "repair" and (not _repair_allowed or _client_health_blocked):
+		return {"ok": false, "error": "Automatic repair is disabled or disconnected."}
 	if not _accepting_work:
 		return {"ok": false, "error": "Client worker is unavailable."}
-	if action not in ["configure", "remove"]:
+	if action not in ["configure", "remove", "repair"]:
 		return {"ok": false, "error": "Unknown client action: %s" % action}
-	if _mutation_termination_unproven.has(client_id):
+	if _post_update_termination_unproven or not _mutation_termination_unproven.is_empty():
 		return {
 			"ok": false,
 			"error": MutationLock.recovery_message(),
@@ -472,8 +537,66 @@ func _start_action(client_id: String, action: String, request_id: String) -> Dic
 		}
 	if _action_threads.has(client_id):
 		return {"ok": false, "error": "A client action is already running for %s." % client_id}
+	for pending in _pending_actions:
+		if pending.client_id == client_id:
+			return {"ok": false, "error": "A client action is already queued for %s." % client_id}
 	if not ClientConfigurator.has_client(client_id):
 		return {"ok": false, "error": "Unknown client: %s" % client_id}
+	if request_id.is_empty():
+		_pending_actions.append({"client_id": client_id, "action": action})
+		_start_next_action()
+		_publish_snapshot()
+		return {"ok": true}
+	if not _action_threads.is_empty() or not _pending_actions.is_empty():
+		return {"ok": false, "error": "Another client action is running or queued. Retry when it finishes."}
+	return _begin_action(client_id, action, request_id)
+
+
+func _start_next_action() -> void:
+	if not _accepting_work or not _action_threads.is_empty() or _pending_actions.is_empty():
+		return
+	if _post_update_termination_unproven or not _mutation_termination_unproven.is_empty() or MutationLock.is_locked():
+		_discard_pending_actions(MutationLock.recovery_message())
+		return
+	var pending: Dictionary = _pending_actions.pop_front()
+	var started := _begin_action(str(pending.client_id), str(pending.action), "")
+	if not bool(started.get("ok", false)):
+		_finish_repair_attempt(str(pending.client_id), str(pending.action), {"status": "error"})
+		action_completed.emit(str(pending.client_id), str(pending.action), {
+			"status": "error", "message": str(started.error),
+		}, {})
+		_publish_snapshot()
+
+
+func cancel_pending_action(client_id: String) -> bool:
+	for index in range(_pending_actions.size()):
+		var entry := _pending_actions[index]
+		if str(entry.client_id) != client_id:
+			continue
+		_pending_actions.remove_at(index)
+		_finish_repair_attempt(client_id, str(entry.action), {"status": "cancelled", "mutation_started": false})
+		action_completed.emit(client_id, str(entry.action), {
+			"status": "cancelled", "message": "Client action cancelled before it started.",
+		}, {})
+		_publish_snapshot()
+		return true
+	return false
+
+
+func _discard_pending_actions(message: String) -> void:
+	var pending := _pending_actions.duplicate(true)
+	_pending_actions.clear()
+	for entry in pending:
+		_finish_repair_attempt(str(entry.client_id), str(entry.action), {"status": "error"})
+		action_completed.emit(str(entry.client_id), str(entry.action), {
+			"status": "error", "message": message,
+		}, {})
+	_publish_snapshot()
+
+
+func _begin_action(client_id: String, action: String, request_id: String) -> Dictionary:
+	if action == "repair" and (not _repair_allowed or _client_health_blocked):
+		return {"ok": false, "error": "Automatic repair is disabled or disconnected."}
 	ClientConfigurator.warm_env_snapshot()
 	_set_action_cancelled(client_id, false)
 	_clear_action_phase(client_id)
@@ -518,7 +641,9 @@ func _run_action(
 ) -> Dictionary:
 	var result: Dictionary
 	var prewarm: Dictionary = {}
-	if action == "remove":
+	if action == "repair":
+		result = ClientConfigurator.repair(client_id, context, Callable(self, "_is_action_cancelled").bind(client_id))
+	elif action == "remove":
 		result = ClientConfigurator.remove(client_id, server_url, context)
 	else:
 		result = ClientConfigurator.configure(client_id, server_url, context)
@@ -572,6 +697,7 @@ func _finalize_action(
 	## timed-out worker therefore cannot reopen a race window between is_alive()
 	## flipping false and its termination_failed payload being persisted.
 	_record_unproven_action_result(client_id, action, result, prewarm)
+	var retry_after_reconnect := _finish_repair_attempt(client_id, action, result, prewarm)
 	var request_id := String(_action_request_ids.get(client_id, ""))
 	_action_threads.erase(client_id)
 	_action_started_msec.erase(client_id)
@@ -587,7 +713,29 @@ func _finalize_action(
 				request_id,
 				_mcp_action_payload(client_id, result),
 			)
+	if retry_after_reconnect and _repair_allowed and _accepting_work:
+		var ids: Array[String] = []
+		ids.assign(ClientConfigurator.client_ids())
+		request_status_refresh(ids, true)
 	_publish_snapshot()
+
+
+func _finish_repair_attempt(client_id: String, action: String, result: Dictionary, prewarm: Dictionary = {}) -> bool:
+	if action != "repair":
+		return false
+	var attempt: Dictionary = _repair_keys_in_flight.get(client_id, {})
+	var key := str(attempt.get("key", ""))
+	_repair_keys_in_flight.erase(client_id)
+	if (
+		not key.is_empty() and result.get("status") == "cancelled"
+		and result.get("mutation_started", true) == false
+		and not bool(result.get("termination_failed", false))
+		and not bool(result.get("mutation_lock_release_failed", false))
+		and not bool(prewarm.get("termination_failed", false))
+	):
+		_repair_attempts.erase(key)
+		return int(attempt.get("generation", _repair_generation)) != _repair_generation
+	return false
 
 
 static func _mcp_action_payload(client_id: String, result: Dictionary) -> Dictionary:
@@ -619,6 +767,7 @@ func _record_unproven_action_payload(payload: Variant) -> void:
 		result,
 		prewarm,
 	)
+	_finish_repair_attempt(str(data.get("client_id", "")), str(data.get("action", "configure")), result, prewarm)
 
 
 func _record_unproven_action_result(
@@ -631,6 +780,7 @@ func _record_unproven_action_result(
 		return
 	if (
 		bool(result.get("termination_failed", false))
+		or bool(result.get("mutation_lock_release_failed", false))
 		or bool(prewarm.get("termination_failed", false))
 	):
 		_mark_mutation_termination_unproven(client_id, action)
@@ -733,6 +883,7 @@ func request_status_refresh(ids: Array[String], force := false) -> bool:
 		_finish_refresh({})
 		return false
 	var context := ClientConfigurator.capture_launch_context()
+	context["repair_generation"] = _repair_generation
 	_refresh_state = RefreshState.RUNNING
 	_refresh_pending = false
 	_refresh_pending_force = false
@@ -807,6 +958,8 @@ func _run_status_refresh(
 			"status": details.get("status", Client.Status.NOT_CONFIGURED),
 			"installed": bool(probe.get("installed", false)),
 			"error_msg": details.get("error_msg", ""),
+			"repair_attempt_key": ClientConfigurator.repair_attempt_key(client_id, context, resolved_launch),
+			"repair_generation": int(context.get("repair_generation", -1)),
 		}
 	return {"results": results, "generation": generation}
 
@@ -840,6 +993,7 @@ func _finish_refresh(
 	if not _client_health_blocked and _refresh_state != RefreshState.SHUTTING_DOWN:
 		status_refresh_completed.emit(results.duplicate(true))
 		_complete_mcp_status_waiters(results, completed_generation, mcp_error)
+		_queue_repairs(results)
 	_publish_snapshot()
 	if _refresh_pending:
 		var force := _refresh_pending_force

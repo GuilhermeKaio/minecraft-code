@@ -1,0 +1,141 @@
+[gd_scene format=3 load_steps=7]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/voxel_world.gd" id="2_world"]
+[ext_resource type="Script" path="res://scripts/miner_agent.gd" id="3_miner"]
+[ext_resource type="Theme" uid="uid://cnqgsjf6hwa2p" path="res://themes/light_theme.tres" id="4_theme"]
+[ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="5_options"]
+
+[sub_resource type="Environment" id="Environment_menu"]
+background_mode = 1
+background_color = Color(0.470588, 0.654902, 1, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.721569, 0.768627, 0.815686, 1)
+ambient_light_energy = 0.78
+
+[node name="MainMenu" type="Node3D"]
+script = ExtResource("1_menu")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_menu")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.882948, -0.314003, 0.349004, 0, 0.743145, 0.669131, -0.469472, -0.590808, 0.656158, 0, 0, 0)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 70.0
+
+[node name="VoxelWorld" type="Node3D" parent="."]
+script = ExtResource("2_world")
+
+[node name="MinerAgent" type="Node3D" parent="."]
+script = ExtResource("3_miner")
+
+[node name="MenuCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.997564, 0.0697565, 0, -0.0697565, 0.997564, 60, 28.5, 24)
+projection = 0
+current = true
+fov = 38.0
+near = 0.1
+far = 150.0
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+
+[node name="UIRoot" type="Control" parent="UILayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("4_theme")
+
+[node name="BackdropTint" type="ColorRect" parent="UILayer/UIRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.05, 0.09, 0.15, 0.12)
+
+[node name="CenterContainer" type="CenterContainer" parent="UILayer/UIRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MenuVBox" type="VBoxContainer" parent="UILayer/UIRoot/CenterContainer"]
+layout_mode = 2
+theme_override_constants/separation = 30
+
+[node name="TitleLabel" type="Label" parent="UILayer/UIRoot/CenterContainer/MenuVBox"]
+layout_mode = 2
+text = "MineCode"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MenuCard" type="PanelContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+
+[node name="BodyMargin" type="MarginContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 28
+
+[node name="ButtonsVBox" type="VBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="ModesRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="TutorialButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow"]
+custom_minimum_size = Vector2(240, 240)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 30
+text = "Tutorial"
+
+[node name="CreativeButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow"]
+custom_minimum_size = Vector2(240, 240)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 30
+text = "Criativo"
+
+[node name="UtilityRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="OptionsButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 17
+text = "Opções"
+
+[node name="QuitButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 17
+text = "Sair"
+
+[node name="OptionsModal" parent="UILayer/UIRoot" instance=ExtResource("5_options")]
+layout_mode = 1

@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" uid="uid://bg0t6tyhq0rkc" path="res://scenes/ui/block_hover_tooltip.tscn" id="6_ya4ey"]
 [ext_resource type="PackedScene" uid="uid://xawvtfusoe8m" path="res://scenes/ui/level_select_modal.tscn" id="7_eb6dy"]
 [ext_resource type="PackedScene" uid="uid://c6n3p8m4v2x1w" path="res://scenes/ui/level_complete_popup.tscn" id="8_popup"]
+[ext_resource type="PackedScene" uid="uid://eb7c7pw6wwa1" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
+[ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="10_options"]
 
 [node name="MainPoC" type="Node3D" unique_id=681625583]
 script = ExtResource("1_main")
@@ -26,18 +28,20 @@ theme = ExtResource("2_o6xl0")
 
 [node name="FloatingCodePanel" parent="UILayer/UIRoot" unique_id=111260913 instance=ExtResource("3_tipki")]
 layout_mode = 0
-offset_left = 0.0
+offset_left = 32.0
 offset_top = 0.0
-offset_right = 642.0
-offset_bottom = 560.0
+offset_right = 674.0
+offset_bottom = 974.0
 
 [node name="SandboxToolbar" parent="UILayer/UIRoot" unique_id=26576801 instance=ExtResource("4_85g3d")]
 layout_mode = 1
 
 [node name="CameraToolbar" parent="UILayer/UIRoot" unique_id=1448811011 instance=ExtResource("5_choun")]
 layout_mode = 1
-offset_top = -97.0
-offset_right = 666.0
+offset_left = 32.0
+offset_top = -81.0
+offset_right = 674.0
+offset_bottom = -8.0
 
 [node name="BlockHoverTooltip" parent="UILayer/UIRoot" unique_id=1505853724 instance=ExtResource("6_ya4ey")]
 layout_mode = 0
@@ -48,4 +52,10 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="LevelCompletePopup" parent="UILayer/UIRoot" unique_id=1901001001 instance=ExtResource("8_popup")]
+layout_mode = 1
+
+[node name="PauseMenu" parent="UILayer/UIRoot" unique_id=2011001001 instance=ExtResource("9_pause")]
+layout_mode = 1
+
+[node name="OptionsModal" parent="UILayer/UIRoot" unique_id=2021001001 instance=ExtResource("10_options")]
 layout_mode = 1

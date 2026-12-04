@@ -7,9 +7,24 @@ signal block_broken(pos: Vector2i, block_type: String)
 const WORLD_WIDTH: int = 112
 const WORLD_HEIGHT: int = 64
 const BASE_SURFACE_Y: int = 28
-const SPAWN_POS: Vector2i = Vector2i(WORLD_WIDTH / 2, BASE_SURFACE_Y + 1)
+const SPAWN_POS: Vector2i = Vector2i(int(WORLD_WIDTH * 0.5), BASE_SURFACE_Y + 1)
+
+const BLOCK_CRACK_OVERLAY_SCENE: PackedScene = preload("res://scenes/effects/block_crack_overlay.tscn")
+const BREAK_PARTICLE_POOL_SIZE: int = 4
+const CHIP_PARTICLE_POOL_SIZE: int = 4
+const DEFAULT_BLOCK_RESOURCE_PATHS: Array[String] = [
+	"res://resources/blocks/bedrock.tres",
+	"res://resources/blocks/dirt.tres",
+	"res://resources/blocks/grass.tres",
+	"res://resources/blocks/wood.tres",
+	"res://resources/blocks/stone.tres",
+	"res://resources/blocks/iron.tres",
+	"res://resources/blocks/gold.tres",
+	"res://resources/blocks/diamond.tres",
+]
 
 @export_range(1, 5) var bg_layer_count: int = 3
+@export var block_definitions: Array[BlockDefinition] = []
 
 const BLOCK_COLORS: Dictionary = {
 	"bedrock": Color(0.14, 0.16, 0.20),
@@ -29,6 +44,8 @@ var _fg_multimeshes: Dictionary = {}  # String -> MultiMeshInstance3D
 var _bg_multimeshes: Dictionary = {}  # String ("layer:type") -> MultiMeshInstance3D
 var _fg_instance_map: Dictionary = {} # Vector2i -> Dictionary {type, idx}
 var _fg_tween_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D (on-demand for miner tweens)
+var _crack_overlays: Dictionary = {}  # Vector2i -> BlockCrackOverlay
+var _block_defs: Dictionary = {}      # String -> BlockDefinition
 var _batch_building: bool = false
 
 var _cube_mesh: BoxMesh
@@ -40,6 +57,11 @@ var _bg_materials: Dictionary = {}
 
 var _fg_container: Node3D
 var _bg_container: Node3D
+var _effects_container: Node3D
+var _break_particle_pool: Array[CPUParticles3D] = []
+var _chip_particle_pool: Array[CPUParticles3D] = []
+var _break_pool_index: int = 0
+var _chip_pool_index: int = 0
 
 
 func _ready() -> void:
@@ -52,7 +74,57 @@ func _ready() -> void:
 	_bg_container.name = "BackgroundLayer"
 	add_child(_bg_container)
 
+	_effects_container = Node3D.new()
+	_effects_container.name = "EffectsLayer"
+	add_child(_effects_container)
+	_init_particle_pools()
+
 	reset_world()
+
+
+func _init_particle_pools() -> void:
+	for i: int in range(BREAK_PARTICLE_POOL_SIZE):
+		var particles := CPUParticles3D.new()
+		particles.name = "BreakParticles_%d" % i
+		particles.mesh = _particle_mesh
+		particles.material_override = _particle_mat
+		particles.one_shot = true
+		particles.emitting = false
+		particles.explosiveness = 0.92
+		particles.amount = 12
+		particles.lifetime = 0.45
+		particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		particles.emission_box_extents = Vector3(0.32, 0.32, 0.32)
+		particles.direction = Vector3(0.0, 1.0, 0.35)
+		particles.spread = 115.0
+		particles.initial_velocity_min = 2.4
+		particles.initial_velocity_max = 4.8
+		particles.gravity = Vector3(0.0, -14.0, 0.0)
+		particles.scale_amount_min = 0.65
+		particles.scale_amount_max = 1.15
+		_effects_container.add_child(particles)
+		_break_particle_pool.append(particles)
+
+	for i: int in range(CHIP_PARTICLE_POOL_SIZE):
+		var particles := CPUParticles3D.new()
+		particles.name = "ChipParticles_%d" % i
+		particles.mesh = _particle_mesh
+		particles.material_override = _particle_mat
+		particles.one_shot = true
+		particles.emitting = false
+		particles.explosiveness = 0.9
+		particles.amount = 4
+		particles.lifetime = 0.28
+		particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		particles.emission_box_extents = Vector3(0.18, 0.18, 0.18)
+		particles.spread = 70.0
+		particles.initial_velocity_min = 1.6
+		particles.initial_velocity_max = 3.2
+		particles.gravity = Vector3(0.0, -13.0, 0.0)
+		particles.scale_amount_min = 0.35
+		particles.scale_amount_max = 0.60
+		_effects_container.add_child(particles)
+		_chip_particle_pool.append(particles)
 
 
 func _setup_resources() -> void:
@@ -124,8 +196,11 @@ void fragment() {
 }
 """
 
-	for block_type: String in BLOCK_COLORS.keys():
-		var col: Color = BLOCK_COLORS[block_type]
+	_load_block_definitions()
+
+	for block_id: String in _block_defs.keys():
+		var def: BlockDefinition = _block_defs[block_id]
+		var col: Color = def.color
 		var has_tex: bool = false
 
 		var fg_mat := ShaderMaterial.new()
@@ -133,19 +208,67 @@ void fragment() {
 		fg_mat.set_shader_parameter("base_color", col)
 		fg_mat.set_shader_parameter("border_color", col.darkened(0.62))
 		fg_mat.set_shader_parameter("border_width", 0.045)
-		fg_mat.set_shader_parameter("top_highlight", 0.12 if block_type == "grass" else 0.04)
+		fg_mat.set_shader_parameter("top_highlight", def.top_highlight)
 		fg_mat.set_shader_parameter("use_texture", has_tex)
 		fg_mat.set_shader_parameter("tex_brightness", 1.0)
-		_fg_materials[block_type] = fg_mat
+		_fg_materials[block_id] = fg_mat
 
-		_bg_materials[block_type] = {}
+		_bg_materials[block_id] = {}
+
+
+func _load_block_definitions() -> void:
+	_block_defs.clear()
+	var source_defs: Array[BlockDefinition] = block_definitions
+	if source_defs.is_empty():
+		for path: String in DEFAULT_BLOCK_RESOURCE_PATHS:
+			if ResourceLoader.exists(path):
+				var res: BlockDefinition = load(path) as BlockDefinition
+				if res != null:
+					source_defs.append(res)
+
+	for def: BlockDefinition in source_defs:
+		if def != null and def.id != "":
+			_block_defs[def.id] = def
+
+	# Fallback definitions if any expected block type was not loaded from .tres
+	for block_id: String in BLOCK_COLORS.keys():
+		if not _block_defs.has(block_id):
+			var fallback := BlockDefinition.new()
+			fallback.id = block_id
+			fallback.display_name = block_id.capitalize()
+			fallback.color = BLOCK_COLORS[block_id]
+			fallback.top_highlight = 0.12 if block_id == "grass" else 0.04
+			fallback.mineable = block_id != "bedrock"
+			fallback.break_duration = 0.0 if block_id == "bedrock" else 1.0
+			_block_defs[block_id] = fallback
+
+
+## Returns the BlockDefinition resource for a given block ID, or null if unknown.
+func get_block_definition(block_type: String) -> BlockDefinition:
+	return _block_defs.get(block_type, null)
+
+
+## Returns the base 1X break duration in seconds for the given block type.
+func get_block_break_duration(block_type: String) -> float:
+	var def: BlockDefinition = get_block_definition(block_type)
+	if def != null:
+		return def.break_duration
+	return 1.0
+
+
+## Returns the configured albedo color for the given block type.
+func get_block_color(block_type: String) -> Color:
+	var def: BlockDefinition = get_block_definition(block_type)
+	if def != null:
+		return def.color
+	return BLOCK_COLORS.get(block_type, Color(0.6, 0.6, 0.6))
 
 
 func _get_bg_material(block_type: String, layer: int) -> ShaderMaterial:
 	var layer_map: Dictionary = _bg_materials[block_type]
 	if layer_map.has(layer):
 		return layer_map[layer]
-	var col: Color = BLOCK_COLORS[block_type]
+	var col: Color = get_block_color(block_type)
 	var darken_amt: float = clampf(0.50 + float(layer - 1) * 0.13, 0.45, 0.86)
 	var bg_col: Color = col.darkened(darken_amt)
 	var bg_mat := ShaderMaterial.new()
@@ -200,10 +323,20 @@ func _clear_all_blocks() -> void:
 	for node: MeshInstance3D in _fg_tween_nodes.values():
 		if is_instance_valid(node):
 			node.queue_free()
+	for overlay: BlockCrackOverlay in _crack_overlays.values():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+	for p: CPUParticles3D in _break_particle_pool:
+		if is_instance_valid(p):
+			p.emitting = false
+	for p: CPUParticles3D in _chip_particle_pool:
+		if is_instance_valid(p):
+			p.emitting = false
 	_fg_multimeshes.clear()
 	_bg_multimeshes.clear()
 	_fg_instance_map.clear()
 	_fg_tween_nodes.clear()
+	_crack_overlays.clear()
 	_fg_blocks.clear()
 	_bg_blocks.clear()
 
@@ -383,7 +516,12 @@ func is_solid(pos: Vector2i) -> bool:
 
 func is_mineable(pos: Vector2i) -> bool:
 	var b: String = get_block(pos)
-	return b != "air" and b != "bedrock"
+	var def: BlockDefinition = get_block_definition(b)
+	return def != null and def.mineable
+
+
+func _is_valid_block_type(block_type: String) -> bool:
+	return _block_defs.has(block_type) or BLOCK_COLORS.has(block_type)
 
 
 func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool:
@@ -391,11 +529,13 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 		return false
 
 	if _batch_building:
-		if block_type != "air" and BLOCK_COLORS.has(block_type):
+		if block_type != "air" and _is_valid_block_type(block_type):
 			_fg_blocks[pos] = block_type
 		else:
 			_fg_blocks.erase(pos)
 		return true
+
+	clear_block_crack(pos, false)
 
 	# Remove any on-demand tween node at this position
 	if _fg_tween_nodes.has(pos):
@@ -413,7 +553,7 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 		_fg_instance_map.erase(pos)
 		_fg_blocks.erase(pos)
 
-	if block_type != "air" and BLOCK_COLORS.has(block_type):
+	if block_type != "air" and _is_valid_block_type(block_type):
 		_fg_blocks[pos] = block_type
 		var mm_inst: MultiMeshInstance3D = _get_or_create_fg_multimesh(block_type)
 		var mm: MultiMesh = mm_inst.multimesh
@@ -431,7 +571,7 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 
 func _set_bg_block(pos: Vector2i, block_type: String, layer: int = 1) -> void:
 	var key := Vector3i(pos.x, pos.y, layer)
-	if block_type != "air" and BLOCK_COLORS.has(block_type):
+	if block_type != "air" and _is_valid_block_type(block_type):
 		_bg_blocks[key] = block_type
 	else:
 		_bg_blocks.erase(key)
@@ -551,32 +691,80 @@ func world_to_grid(world_pos: Vector3) -> Vector2i:
 	return Vector2i(roundi(world_pos.x), roundi(world_pos.y))
 
 
+## Shows or updates the progressive crack overlay on the block at `pos`.
+func set_block_crack_progress(pos: Vector2i, normalized_progress: float) -> BlockCrackOverlay:
+	if not _fg_blocks.has(pos):
+		return null
+	var block_node: MeshInstance3D = get_block_node(pos)
+	if block_node == null:
+		return null
+
+	var overlay: BlockCrackOverlay = _crack_overlays.get(pos, null)
+	if overlay == null or not is_instance_valid(overlay):
+		overlay = BLOCK_CRACK_OVERLAY_SCENE.instantiate() as BlockCrackOverlay
+		overlay.name = "CrackOverlay"
+		block_node.add_child(overlay)
+		overlay.set_crack_seed(float(pos.x * 31 + pos.y * 17))
+		_crack_overlays[pos] = overlay
+	overlay.set_progress(normalized_progress)
+	return overlay
+
+
+## Removes any crack overlay at `pos` and optionally restores the static MultiMesh instance.
+func clear_block_crack(pos: Vector2i, restore_multimesh: bool = true) -> void:
+	if _crack_overlays.has(pos):
+		var overlay: BlockCrackOverlay = _crack_overlays[pos]
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+		_crack_overlays.erase(pos)
+
+	if restore_multimesh and _fg_tween_nodes.has(pos):
+		var tween_node: MeshInstance3D = _fg_tween_nodes[pos]
+		if is_instance_valid(tween_node):
+			tween_node.queue_free()
+		_fg_tween_nodes.erase(pos)
+		if _fg_blocks.has(pos) and _fg_instance_map.has(pos):
+			var info: Dictionary = _fg_instance_map[pos]
+			var mm_inst: MultiMeshInstance3D = _fg_multimeshes.get(info["type"], null)
+			if mm_inst and mm_inst.multimesh:
+				mm_inst.multimesh.set_instance_transform(
+					int(info["idx"]),
+					Transform3D(Basis.IDENTITY, grid_to_world(pos, 0.0))
+				)
+
+
 func spawn_break_particles(pos: Vector2i, block_type: String) -> void:
 	if not is_inside_tree() or block_type == "air":
 		return
 	block_broken.emit(pos, block_type)
-	var col: Color = BLOCK_COLORS.get(block_type, Color(0.6, 0.6, 0.6))
-	var particles := CPUParticles3D.new()
-	particles.mesh = _particle_mesh
-	particles.material_override = _particle_mat
+	if _break_particle_pool.is_empty():
+		return
+	var particles: CPUParticles3D = _break_particle_pool[_break_pool_index]
+	_break_pool_index = (_break_pool_index + 1) % _break_particle_pool.size()
+	if not is_instance_valid(particles):
+		return
 	particles.position = grid_to_world(pos, 0.1)
-	particles.one_shot = true
-	particles.explosiveness = 0.92
-	particles.amount = 12
-	particles.lifetime = 0.45
-	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	particles.emission_box_extents = Vector3(0.32, 0.32, 0.32)
-	particles.direction = Vector3(0.0, 1.0, 0.35)
-	particles.spread = 115.0
-	particles.initial_velocity_min = 2.4
-	particles.initial_velocity_max = 4.8
-	particles.gravity = Vector3(0.0, -14.0, 0.0)
-	particles.scale_amount_min = 0.65
-	particles.scale_amount_max = 1.15
-	particles.color = col
-	add_child(particles)
+	particles.color = get_block_color(block_type)
+	particles.restart()
 	particles.emitting = true
-	particles.finished.connect(particles.queue_free)
+
+
+## Spawns small chip particles from a block face on each mining strike.
+func spawn_mine_chip_particles(pos: Vector2i, block_type: String, strike_offset: Vector2i = Vector2i.ZERO) -> void:
+	if not is_inside_tree() or block_type == "air":
+		return
+	if _chip_particle_pool.is_empty():
+		return
+	var particles: CPUParticles3D = _chip_particle_pool[_chip_pool_index]
+	_chip_pool_index = (_chip_pool_index + 1) % _chip_particle_pool.size()
+	if not is_instance_valid(particles):
+		return
+	particles.position = grid_to_world(pos, 0.22) - Vector3(float(strike_offset.x) * 0.35, float(strike_offset.y) * 0.35, 0.0)
+	var outward := Vector3(-float(strike_offset.x) * 0.8, 0.9 - float(strike_offset.y) * 0.4, 0.45)
+	particles.direction = outward.normalized() if outward.length_squared() > 0.001 else Vector3(0.0, 1.0, 0.4)
+	particles.color = get_block_color(block_type)
+	particles.restart()
+	particles.emitting = true
 
 
 func spawn_floating_text(pos: Vector2i, text_str: String, col: Color) -> void:
