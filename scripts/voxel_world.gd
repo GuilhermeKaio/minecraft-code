@@ -15,7 +15,7 @@ const BLOCK_CRACK_OVERLAY_SCENE: PackedScene = preload("res://scenes/effects/blo
 const DEFAULT_TERRAIN_CONFIG_PATH: String = "res://resources/terrain/rolling_hills.tres"
 const DEFAULT_CHUNK_STREAM_CONFIG_PATH: String = "res://resources/world/default_chunk_stream.tres"
 const DEFAULT_BG_LAYER_COUNT: int = 24
-const MAX_BG_LAYER_COUNT: int = 100
+const MAX_BG_LAYER_COUNT: int = 256
 const STATIC_SANDBOX_BG_LAYERS: int = 3
 const BREAK_PARTICLE_POOL_SIZE: int = 4
 const CHIP_PARTICLE_POOL_SIZE: int = 4
@@ -30,7 +30,8 @@ const DEFAULT_BLOCK_RESOURCE_PATHS: Array[String] = [
 	"res://resources/blocks/diamond.tres",
 ]
 
-@export_range(1, 100) var bg_layer_count: int = DEFAULT_BG_LAYER_COUNT
+@export_range(1, 256) var bg_layer_count: int = DEFAULT_BG_LAYER_COUNT
+@export var auto_generate_on_ready: bool = true
 @export var block_definitions: Array[BlockDefinition] = []
 @export var default_terrain_config: TerrainConfig
 @export var chunk_stream_config: ChunkStreamConfig
@@ -128,7 +129,8 @@ func _ready() -> void:
 	add_child(_effects_container)
 	_init_particle_pools()
 
-	reset_world()
+	if auto_generate_on_ready:
+		reset_world()
 
 
 func _exit_tree() -> void:
@@ -447,6 +449,11 @@ func get_block_color(block_type: String) -> Color:
 	if def != null:
 		return def.color
 	return BLOCK_COLORS.get(block_type, Color(0.6, 0.6, 0.6))
+
+
+## Returns the foreground ShaderMaterial for a given block type, or null if unavailable.
+func get_block_material(block_type: String) -> Material:
+	return _fg_materials.get(block_type, null)
 
 
 func _resolve_active_cave_config(cave_cfg: CaveConfig = null) -> CaveConfig:

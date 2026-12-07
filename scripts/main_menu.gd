@@ -1,24 +1,27 @@
 class_name MainMenu
 extends Node3D
-## Dedicated main menu scene featuring a static 2.5D voxel world backdrop and mode selection.
+## Dedicated main menu scene featuring a live Creative procedural 2.5D voxel world backdrop and mode selection.
 
+const DEFAULT_BACKDROP_TERRAIN_PATH: String = "res://resources/terrain/rolling_hills.tres"
+const BACKDROP_CAMERA_Z: float = 56.0
 const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
 const GREY_FLAT_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_flat.png")
 const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_depth_flat.png")
 const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
-const RED_BTN_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_depth_flat.png")
-const RED_FLAT_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_flat.png")
+
+@export var backdrop_terrain_config: TerrainConfig
+@export var randomize_backdrop_seed: bool = true
 
 @onready var _menu_camera: Camera3D = $MenuCamera
+@onready var _sun_light: DirectionalLight3D = $SunLight
 @onready var _world: VoxelWorld = $VoxelWorld
 @onready var _miner: MinerAgent = $MinerAgent
 @onready var _menu_vbox: VBoxContainer = $UILayer/UIRoot/CenterContainer/MenuVBox
 @onready var _title_label: Label = $UILayer/UIRoot/CenterContainer/MenuVBox/TitleLabel
-@onready var _menu_card: PanelContainer = $UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard
-@onready var _tutorial_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow/TutorialButton
-@onready var _creative_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow/CreativeButton
-@onready var _options_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow/OptionsButton
-@onready var _quit_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow/QuitButton
+@onready var _tutorial_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/ModesRow/TutorialButton
+@onready var _creative_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/ModesRow/CreativeButton
+@onready var _options_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow/OptionsButton
+@onready var _quit_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow/QuitButton
 @onready var _options_modal: OptionsModal = $UILayer/UIRoot/OptionsModal
 
 
@@ -26,22 +29,52 @@ func _ready() -> void:
 	get_tree().paused = false
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
-		session.apply_viewport_settings(get_viewport())
 		session.graphics_settings_changed.connect(_on_graphics_settings_changed)
 
-	if _miner and _world:
-		_miner.world = _world
-		_miner.reset_state(VoxelWorld.SPAWN_POS)
-
-	if _menu_camera:
-		_menu_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_menu_camera.fov = 38.0
-		_menu_camera.position = Vector3(float(VoxelWorld.SPAWN_POS.x) + 4.0, float(VoxelWorld.BASE_SURFACE_Y) + 0.5, 24.0)
-		_menu_camera.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
-
+	_apply_graphics_settings(false)
+	_setup_creative_backdrop()
 	_apply_styles()
 	_connect_signals()
 	_play_entrance_animation()
+
+
+func _setup_creative_backdrop(seed_override: int = -1) -> void:
+	if _world == null:
+		return
+	var cfg: TerrainConfig = _resolve_backdrop_terrain_config()
+	var seed_value: int = seed_override
+	if seed_value <= 0:
+		seed_value = randi_range(1, 999999) if randomize_backdrop_seed else cfg.default_seed
+
+	var spawn: Vector2i = _world.generate_procedural_world(cfg, seed_value, 0)
+	if _miner:
+		_miner.world = _world
+		_miner.reset_state(spawn)
+	_frame_camera_on_spawn(spawn)
+
+
+func _resolve_backdrop_terrain_config() -> TerrainConfig:
+	if backdrop_terrain_config != null:
+		return backdrop_terrain_config
+	if ResourceLoader.exists(DEFAULT_BACKDROP_TERRAIN_PATH):
+		var loaded := load(DEFAULT_BACKDROP_TERRAIN_PATH) as TerrainConfig
+		if loaded != null:
+			return loaded
+	return TerrainConfig.new()
+
+
+func _frame_camera_on_spawn(spawn: Vector2i) -> void:
+	if _menu_camera == null or _world == null:
+		return
+	var center_x: int = spawn.x + 8
+	var center_surface_y: int = _world.get_surface_y(center_x)
+	var focus_y: float = lerpf(float(spawn.y), float(center_surface_y + 1), 0.5)
+	var cam_y: float = maxf(focus_y + 2.0, 24.0)
+	_menu_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	_menu_camera.fov = 38.0
+	_menu_camera.far = 400.0
+	_menu_camera.position = Vector3(float(center_x - _world.origin_offset_x), cam_y, BACKDROP_CAMERA_Z)
+	_menu_camera.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
 
 
 func _connect_signals() -> void:
@@ -88,9 +121,36 @@ func _open_options() -> void:
 
 
 func _on_graphics_settings_changed() -> void:
+	_apply_graphics_settings(true)
+
+
+func _apply_graphics_settings(allow_world_regen: bool = true) -> void:
 	var session := get_node_or_null("/root/GameSession")
-	if session != null and is_inside_tree():
+	if session == null:
+		return
+	if is_inside_tree():
 		session.apply_viewport_settings(get_viewport())
+	var sh_enabled: bool = bool(session.shadows_enabled)
+	if _sun_light != null:
+		_sun_light.shadow_enabled = sh_enabled
+	if _world == null:
+		return
+	_world.set_shadows_enabled(sh_enabled)
+	var scfg: ChunkStreamConfig = _world.get_chunk_stream_config()
+	var target_load_r: int = int(session.chunk_load_radius)
+	var target_unload_r: int = int(session.chunk_unload_radius)
+	var radius_changed: bool = (scfg.load_radius != target_load_r or scfg.unload_radius != target_unload_r)
+	scfg.load_radius = target_load_r
+	scfg.unload_radius = target_unload_r
+
+	var target_bg_layers: int = clampi(int(session.bg_layer_count), 1, VoxelWorld.MAX_BG_LAYER_COUNT)
+	var bg_changed: bool = (_world.bg_layer_count != target_bg_layers)
+	_world.bg_layer_count = target_bg_layers
+
+	if allow_world_regen and _world.is_infinite_world and bg_changed:
+		_setup_creative_backdrop(_world.current_seed)
+	elif radius_changed and _world.is_infinite_world:
+		_world.refresh_streaming_window()
 
 
 func _on_quit_pressed() -> void:
@@ -99,7 +159,7 @@ func _on_quit_pressed() -> void:
 
 func _play_entrance_animation() -> void:
 	_menu_vbox.modulate.a = 0.0
-	_menu_vbox.pivot_offset = _menu_vbox.size * 0.5
+	_menu_vbox.pivot_offset = _menu_vbox.get_combined_minimum_size() * 0.5
 	_menu_vbox.scale = Vector2(0.94, 0.94)
 	var tw := create_tween()
 	tw.set_parallel(true)
@@ -123,17 +183,15 @@ func _apply_styles() -> void:
 	_title_label.add_theme_constant_override("shadow_offset_x", 0)
 	_title_label.add_theme_constant_override("shadow_offset_y", 7)
 
-	_menu_card.add_theme_stylebox_override("panel", _make_tex(GREY_PANEL_TEX, 8, 8, 12, true, Color.WHITE))
-
 	_tutorial_btn.add_theme_font_override("font", heading_font)
 	_tutorial_btn.add_theme_font_size_override("font_size", 30)
 	_creative_btn.add_theme_font_override("font", heading_font)
 	_creative_btn.add_theme_font_size_override("font_size", 30)
 
 	_style_kenney_btn(_tutorial_btn, GREEN_BTN_TEX, GREEN_FLAT_TEX, Color.WHITE, Color.WHITE, Color(1.06, 1.06, 1.06, 1.0), Color(0.92, 0.96, 0.94, 1.0), 18, 14, 18)
-	_style_kenney_btn(_creative_btn, GREY_PANEL_TEX, GREY_FLAT_TEX, Color.WHITE, Color("#2DA8E8"), Color("#3CB5F5"), Color("#248EC7"), 18, 14, 18)
+	_style_kenney_btn(_creative_btn, GREEN_BTN_TEX, GREEN_FLAT_TEX, Color.WHITE, Color.WHITE, Color(1.06, 1.06, 1.06, 1.0), Color(0.92, 0.96, 0.94, 1.0), 18, 14, 18)
 	_style_kenney_btn(_options_btn, GREY_PANEL_TEX, GREY_FLAT_TEX, Color("#1A1A1A"), Color.WHITE, Color(0.96, 0.98, 0.97, 1.0), Color(0.93, 0.93, 0.93, 1.0), 16, 10, 14)
-	_style_kenney_btn(_quit_btn, RED_BTN_TEX, RED_FLAT_TEX, Color.WHITE, Color.WHITE, Color(1.06, 1.06, 1.06, 1.0), Color(0.93, 0.93, 0.93, 1.0), 16, 10, 14)
+	_style_kenney_btn(_quit_btn, GREY_PANEL_TEX, GREY_FLAT_TEX, Color("#1A1A1A"), Color.WHITE, Color(0.96, 0.98, 0.97, 1.0), Color(0.93, 0.93, 0.93, 1.0), 16, 10, 14)
 
 	for btn: Button in [_tutorial_btn, _creative_btn, _options_btn, _quit_btn]:
 		_attach_tactile_feedback(btn)

@@ -1,10 +1,11 @@
-[gd_scene format=3 load_steps=7]
+[gd_scene format=3 load_steps=8]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
 [ext_resource type="Script" path="res://scripts/voxel_world.gd" id="2_world"]
 [ext_resource type="Script" path="res://scripts/miner_agent.gd" id="3_miner"]
 [ext_resource type="Theme" uid="uid://cnqgsjf6hwa2p" path="res://themes/light_theme.tres" id="4_theme"]
 [ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="5_options"]
+[ext_resource type="Resource" path="res://resources/terrain/rolling_hills.tres" id="6_terrain"]
 
 [sub_resource type="Environment" id="Environment_menu"]
 background_mode = 1
@@ -15,6 +16,7 @@ ambient_light_energy = 0.78
 
 [node name="MainMenu" type="Node3D"]
 script = ExtResource("1_menu")
+backdrop_terrain_config = ExtResource("6_terrain")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_menu")
@@ -24,10 +26,12 @@ transform = Transform3D(0.882948, -0.314003, 0.349004, 0, 0.743145, 0.669131, -0
 light_energy = 1.15
 shadow_enabled = true
 directional_shadow_mode = 0
-directional_shadow_max_distance = 70.0
+directional_shadow_max_distance = 110.0
 
 [node name="VoxelWorld" type="Node3D" parent="."]
 script = ExtResource("2_world")
+auto_generate_on_ready = false
+default_terrain_config = ExtResource("6_terrain")
 
 [node name="MinerAgent" type="Node3D" parent="."]
 script = ExtResource("3_miner")
@@ -38,7 +42,7 @@ projection = 0
 current = true
 fov = 38.0
 near = 0.1
-far = 150.0
+far = 250.0
 
 [node name="UILayer" type="CanvasLayer" parent="."]
 
@@ -71,7 +75,7 @@ grow_vertical = 2
 
 [node name="MenuVBox" type="VBoxContainer" parent="UILayer/UIRoot/CenterContainer"]
 layout_mode = 2
-theme_override_constants/separation = 30
+theme_override_constants/separation = 36
 
 [node name="TitleLabel" type="Label" parent="UILayer/UIRoot/CenterContainer/MenuVBox"]
 layout_mode = 2
@@ -79,27 +83,17 @@ text = "MineCode"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="MenuCard" type="PanelContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox"]
-custom_minimum_size = Vector2(560, 0)
+[node name="ButtonsVBox" type="VBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox"]
 layout_mode = 2
-
-[node name="BodyMargin" type="MarginContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard"]
-layout_mode = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 28
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 28
-
-[node name="ButtonsVBox" type="VBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin"]
-layout_mode = 2
+size_flags_horizontal = 4
 theme_override_constants/separation = 18
 
-[node name="ModesRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox"]
+[node name="ModesRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox"]
 layout_mode = 2
 theme_override_constants/separation = 24
 alignment = 1
 
-[node name="TutorialButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow"]
+[node name="TutorialButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/ModesRow"]
 custom_minimum_size = Vector2(240, 240)
 layout_mode = 2
 size_flags_horizontal = 0
@@ -108,7 +102,7 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 30
 text = "Tutorial"
 
-[node name="CreativeButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/ModesRow"]
+[node name="CreativeButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/ModesRow"]
 custom_minimum_size = Vector2(240, 240)
 layout_mode = 2
 size_flags_horizontal = 0
@@ -117,11 +111,11 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 30
 text = "Criativo"
 
-[node name="UtilityRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox"]
+[node name="UtilityRow" type="HBoxContainer" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 24
 
-[node name="OptionsButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow"]
+[node name="OptionsButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow"]
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -129,7 +123,7 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 17
 text = "Opções"
 
-[node name="QuitButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/MenuCard/BodyMargin/ButtonsVBox/UtilityRow"]
+[node name="QuitButton" type="Button" parent="UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow"]
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3

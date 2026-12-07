@@ -20,6 +20,8 @@ const YELLOW_ROUND_LINE_TEX: Texture2D = preload("res://assets/ui/yellow/button_
 const YELLOW_ROUND_LINE_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_line.png")
 const YELLOW_ROUND_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_depth_flat.png")
 const YELLOW_ROUND_FLAT_PRESSED_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_flat.png")
+const ICON_LOCKED: Texture2D = preload("res://assets/ui/icons/icon_locked.png")
+const ICON_UNLOCKED: Texture2D = preload("res://assets/ui/icons/icon_unlocked.png")
 const CHAPTER_CARD_SCENE: PackedScene = preload("res://scenes/ui/tutorial_chapter_card.tscn")
 
 @export var tutorial_sequence: TutorialSequence
@@ -40,12 +42,11 @@ var _selected_brush_block: String = "stone"
 var _floating_panel: PanelContainer
 var _sandbox_panel: PanelContainer
 var _camera_panel: PanelContainer
-var _center_miner_btn: Button
+var _camera_icon: TextureRect
 var _lock_miner_btn: Button
 var _zoom_btns: Array[Button] = []
-var _active_zoom_idx: int = 1
+var _active_zoom_idx: int = -1
 const ZOOM_PRESET_VALUES: Array[float] = [14.0, 24.0, 56.0]
-const ZOOM_PRESET_LABELS: Array[String] = ["PERTO", "MÉDIO", "LONGE"]
 
 var _speed_btns: Array[Button] = []
 var _active_speed_idx: int = 1
@@ -95,7 +96,8 @@ var _status_badge: Label
 var _status_label: Label
 var _miner_info_label: Label
 var _pos_badge: Label
-var _inventory_flow: HFlowContainer
+var _inventory_btn: Button
+var _inventory_popup: InventoryPopup
 var _brush_select: OptionButton
 var _terrain_preset_select: OptionButton
 var _layers_spin: SpinBox
@@ -195,16 +197,6 @@ const PALETTES: Dictionary = {
 		"warning": Color("#B87400"),
 		"shadow": Color(0.0, 0.0, 0.0, 0.10),
 	}
-}
-
-const BLOCK_BADGE_COLORS: Dictionary = {
-	"stone": Color("#8B95A1"),
-	"dirt": Color("#B87B52"),
-	"grass": Color("#6FCF97"),
-	"wood": Color("#C88A51"),
-	"iron": Color("#E2D6C8"),
-	"gold": Color("#FFD54F"),
-	"diamond": Color("#38D9EC"),
 }
 
 const PRESET_SCRIPTS: Array[Dictionary] = [
@@ -499,6 +491,7 @@ func _setup_world_and_miner() -> void:
 		camera.world = world
 		camera.follow_target = miner
 		camera.lock_changed.connect(_on_camera_lock_changed)
+		camera.manual_zoom_changed.connect(_on_camera_manual_zoom)
 
 
 func _process(_delta: float) -> void:
@@ -553,7 +546,7 @@ func _apply_graphics_settings(allow_world_regen: bool = true) -> void:
 		if _is_creative_mode:
 			_generate_creative_terrain(_active_terrain_preset_idx, world.current_seed)
 		else:
-			_start_chapter(_current_chapter_idx, 0)
+			_start_chapter(_current_chapter_idx, _current_task_idx)
 	elif radius_changed and world.is_infinite_world:
 		world.refresh_streaming_window()
 
@@ -651,10 +644,8 @@ func _setup_ui() -> void:
 	_status_badge = _status_panel.get_node("StatusRow/StatusBadge") as Label
 	_status_label = _status_panel.get_node("StatusRow/StatusLabel") as Label
 
-	var inv_title := _body_container.get_node("TelemetryVBox/TelemetryHeader/InvTitle") as Label
 	_pos_badge = _body_container.get_node("TelemetryVBox/TelemetryHeader/PosBadge") as Label
-	_inventory_flow = _body_container.get_node("TelemetryVBox/BottomRow/InventoryFlow") as HFlowContainer
-	_resize_handle = _body_container.get_node("TelemetryVBox/BottomRow/ResizeHandle") as Label
+	_resize_handle = _body_container.get_node("TelemetryVBox/TelemetryHeader/ResizeHandle") as Label
 	_resize_handle.gui_input.connect(_on_resize_grip_gui_input)
 	_miner_info_label = _body_container.get_node("MinerInfoLabel") as Label
 
@@ -703,17 +694,13 @@ func _setup_ui() -> void:
 
 	# 3. Bottom-Left Camera Toolbar (instanced from res://scenes/ui/camera_toolbar.tscn)
 	_camera_panel = _ui_root.get_node("CameraToolbar") as PanelContainer
-	_center_miner_btn = _camera_panel.get_node("HBoxContainer/CenterMinerBtn") as Button
-	_center_miner_btn.pressed.connect(_on_center_miner_pressed)
-	_attach_tactile_feedback(_center_miner_btn)
-
+	_camera_icon = _camera_panel.get_node_or_null("HBoxContainer/CameraIcon") as TextureRect
 	_lock_miner_btn = _camera_panel.get_node("HBoxContainer/LockMinerBtn") as Button
 	_lock_miner_btn.pressed.connect(_on_toggle_lock_miner)
 	_attach_tactile_feedback(_lock_miner_btn)
 
-	var zoom_lbl := _camera_panel.get_node("HBoxContainer/ZoomLabel") as Label
 	_zoom_btns.clear()
-	for i in range(ZOOM_PRESET_LABELS.size()):
+	for i in range(ZOOM_PRESET_VALUES.size()):
 		var zbtn := _camera_panel.get_node("HBoxContainer/ZoomBtn%d" % i) as Button
 		var preset_idx: int = i
 		zbtn.pressed.connect(func() -> void:
@@ -721,6 +708,12 @@ func _setup_ui() -> void:
 		)
 		_attach_tactile_feedback(zbtn)
 		_zoom_btns.append(zbtn)
+
+	_inventory_btn = _camera_panel.get_node("HBoxContainer/InventoryBtn") as Button
+	_inventory_btn.pressed.connect(_on_toggle_inventory_popup)
+	_attach_tactile_feedback(_inventory_btn)
+
+	_inventory_popup = _ui_root.get_node_or_null("InventoryPopup") as InventoryPopup
 
 	# 4. Block Hover Tooltip (instanced from res://scenes/ui/block_hover_tooltip.tscn)
 	_hover_tooltip = _ui_root.get_node("BlockHoverTooltip") as PanelContainer
@@ -785,7 +778,7 @@ func _setup_ui() -> void:
 				_pause_menu.open_pause()
 		)
 
-	_section_labels = [preset_lbl, _level_desc_label, inv_title, _resize_handle, brush_lbl, terrain_preset_lbl, layers_lbl, seed_lbl, zoom_lbl]
+	_section_labels = [preset_lbl, _level_desc_label, _resize_handle, brush_lbl, terrain_preset_lbl, layers_lbl, seed_lbl]
 	_configure_mode_ui()
 
 
@@ -926,11 +919,20 @@ func _style_button(btn: Button, is_primary: bool = false, is_danger: bool = fals
 		tint_pressed = Color(0.92, 0.92, 0.92, 1.0)
 		txt_col = Color("#FFFFFF")
 
-	var normal_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_normal)
-	var hover_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_hover)
-	var pressed_box := _make_tex_box(tex_pressed, 12, 10, 10, false, tint_pressed)
-	var focus_box := _make_tex_box(tex_normal, 12, 8, 12, true, tint_hover)
-	var disabled_box := _make_tex_box(GREY_LINE_TEX, 12, 8, 10, false, Color(0.90, 0.90, 0.90, 0.85))
+	var is_icon_only: bool = btn.icon != null and btn.text.is_empty()
+	var pad_h: int = 4 if is_icon_only else 12
+	var pad_top: int = 3 if is_icon_only else 8
+	var pad_bottom: int = 7 if is_icon_only else 12
+	var pad_pressed_top: int = 5 if is_icon_only else 10
+	var pad_pressed_bottom: int = 5 if is_icon_only else 10
+	var pad_disabled_top: int = 4 if is_icon_only else 8
+	var pad_disabled_bottom: int = 6 if is_icon_only else 10
+
+	var normal_box := _make_tex_box(tex_normal, pad_h, pad_top, pad_bottom, true, tint_normal)
+	var hover_box := _make_tex_box(tex_normal, pad_h, pad_top, pad_bottom, true, tint_hover)
+	var pressed_box := _make_tex_box(tex_pressed, pad_h, pad_pressed_top, pad_pressed_bottom, false, tint_pressed)
+	var focus_box := _make_tex_box(tex_normal, pad_h, pad_top, pad_bottom, true, tint_hover)
+	var disabled_box := _make_tex_box(GREY_LINE_TEX, pad_h, pad_disabled_top, pad_disabled_bottom, false, Color(0.90, 0.90, 0.90, 0.85))
 
 	btn.add_theme_stylebox_override("normal", normal_box)
 	btn.add_theme_stylebox_override("hover", hover_box)
@@ -943,6 +945,12 @@ func _style_button(btn: Button, is_primary: bool = false, is_danger: bool = fals
 	btn.add_theme_color_override("font_pressed_color", txt_col)
 	btn.add_theme_color_override("font_focus_color", txt_col)
 	btn.add_theme_color_override("font_disabled_color", p["text_secondary"])
+
+	btn.add_theme_color_override("icon_normal_color", txt_col)
+	btn.add_theme_color_override("icon_hover_color", txt_col)
+	btn.add_theme_color_override("icon_pressed_color", txt_col)
+	btn.add_theme_color_override("icon_focus_color", txt_col)
+	btn.add_theme_color_override("icon_disabled_color", p["text_secondary"])
 
 
 func _apply_theme() -> void:
@@ -1017,12 +1025,17 @@ func _apply_theme() -> void:
 			spin_edit.add_theme_color_override("font_color", p["text_primary"])
 			spin_edit.add_theme_color_override("caret_color", p["accent"])
 	_style_button(_run_btn, not _is_running, _is_running)
-	if _center_miner_btn:
-		_style_button(_center_miner_btn, false, false)
+	if _camera_icon:
+		_camera_icon.self_modulate = p["text_primary"]
 	if _lock_miner_btn and camera:
-		_lock_miner_btn.text = "TRAVAR NO MINER: ON" if camera.is_locked_on_target else "TRAVAR NO MINER: OFF"
-		_style_button(_lock_miner_btn, camera.is_locked_on_target, false)
+		_on_camera_lock_changed(camera.is_locked_on_target)
 	_update_zoom_buttons_style()
+	if _inventory_btn:
+		_style_button(_inventory_btn, _inventory_popup != null and _inventory_popup.visible, false)
+	if _inventory_popup:
+		var inv_panel_box := _make_kenney_panel_box(14, 12, 16)
+		var inv_slot_box := _make_tex_box(GREY_LINE_TEX, 4, 4, 4, false, Color(0.95, 0.97, 0.98, 1.0))
+		_inventory_popup.apply_theme_styles(p, inv_panel_box, inv_slot_box, _font_heading, _font_label)
 	_update_speed_buttons_style()
 
 	_apply_code_edit_styles()
@@ -1664,11 +1677,6 @@ func _on_restore_code_requested() -> void:
 	_set_status("READY", "Código inicial restaurado.", _get_palette()["text_primary"], false)
 
 
-func _on_center_miner_pressed() -> void:
-	if camera and miner:
-		camera.center_on(miner.grid_pos)
-
-
 func _on_toggle_lock_miner() -> void:
 	if camera == null or _lock_miner_btn == null:
 		return
@@ -1679,7 +1687,13 @@ func _on_toggle_lock_miner() -> void:
 func _on_camera_lock_changed(is_locked: bool) -> void:
 	if _lock_miner_btn == null:
 		return
-	_lock_miner_btn.text = "TRAVAR NO MINER: ON" if is_locked else "TRAVAR NO MINER: OFF"
+	_lock_miner_btn.text = ""
+	_lock_miner_btn.icon = ICON_LOCKED if is_locked else ICON_UNLOCKED
+	_lock_miner_btn.tooltip_text = (
+		"Travar câmera no Miner (Ativado)\nA câmera acompanha o Miner automaticamente. Clique para destravar."
+		if is_locked else
+		"Travar câmera no Miner (Desativado)\nClique para a câmera acompanhar o Miner automaticamente."
+	)
 	_style_button(_lock_miner_btn, is_locked, false)
 
 
@@ -1690,9 +1704,38 @@ func _on_zoom_preset_pressed(index: int) -> void:
 		_update_zoom_buttons_style()
 
 
+func _on_camera_manual_zoom() -> void:
+	if _active_zoom_idx == -1:
+		return
+	_active_zoom_idx = -1
+	_update_zoom_buttons_style()
+
+
 func _update_zoom_buttons_style() -> void:
 	for i in range(_zoom_btns.size()):
 		_style_button(_zoom_btns[i], i == _active_zoom_idx, false)
+
+
+func _on_toggle_inventory_popup() -> void:
+	if _inventory_popup == null:
+		return
+	var next_open: bool = not _inventory_popup.visible
+	_inventory_popup.set_popup_open(next_open)
+	if _inventory_btn:
+		_style_button(_inventory_btn, next_open, false)
+	if next_open:
+		_reposition_inventory_popup.call_deferred()
+
+
+func _reposition_inventory_popup() -> void:
+	if _inventory_popup == null or not _inventory_popup.visible or _camera_panel == null:
+		return
+	_inventory_popup.reset_size()
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var pop_size: Vector2 = _inventory_popup.size
+	var px: float = clampf(_camera_panel.global_position.x, 16.0, maxf(16.0, vp_size.x - pop_size.x - 16.0))
+	var py: float = clampf(_camera_panel.global_position.y - pop_size.y - 8.0, 16.0, maxf(16.0, vp_size.y - pop_size.y - 16.0))
+	_inventory_popup.position = Vector2(px, py)
 
 
 func _on_speed_preset_pressed(index: int) -> void:
@@ -2225,41 +2268,28 @@ func _update_miner_info() -> void:
 		_pos_badge.text = "X: %d   Y: %d" % [miner.grid_pos.x, miner.grid_pos.y]
 
 	var inv_parts: PackedStringArray = PackedStringArray()
-	for k: String in ["stone", "dirt", "wood", "iron", "gold", "diamond"]:
+	var gained_item: bool = false
+	for k: String in ["grass", "dirt", "stone", "wood", "iron", "gold", "diamond"]:
 		var count: int = int(miner.inventory.get(k, 0))
+		var prev_count: int = int(_prev_inventory.get(k, 0))
+		if count > prev_count:
+			gained_item = true
 		if count > 0:
 			inv_parts.append("%s:%d" % [k, count])
 	var inv_str: String = ", ".join(inv_parts) if not inv_parts.is_empty() else "vazio"
 	if _miner_info_label:
 		_miner_info_label.text = "Miner Pos: (%d, %d) | Inv: [%s]" % [miner.grid_pos.x, miner.grid_pos.y, inv_str]
 
-	if _inventory_flow == null:
-		return
-	for child: Node in _inventory_flow.get_children():
-		child.queue_free()
+	if _inventory_popup != null:
+		_inventory_popup.update_inventory(miner.inventory, world)
+		if _inventory_popup.visible:
+			_reposition_inventory_popup.call_deferred()
 
-	var p: Dictionary = _get_palette()
-	for k: String in ["stone", "dirt", "wood", "iron", "gold", "diamond"]:
-		var count: int = int(miner.inventory.get(k, 0))
-		var prev_count: int = int(_prev_inventory.get(k, 0))
-		var badge_panel := PanelContainer.new()
-		var item_col: Color = BLOCK_BADGE_COLORS.get(k, p["border_strong"])
-		var badge_tint: Color = item_col.lerp(Color.WHITE, 0.72) if count > 0 else Color.WHITE
-		badge_panel.add_theme_stylebox_override("panel", _make_tex_box(GREY_BTN_TEX, 10, 5, 8, true, badge_tint))
-
-		var lbl := Label.new()
-		lbl.text = "%s  %d" % [k.to_upper(), count]
-		lbl.add_theme_font_override("font", _font_label)
-		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", p["text_primary"] if count > 0 else p["text_secondary"])
-		badge_panel.add_child(lbl)
-		_inventory_flow.add_child(badge_panel)
-
-		if count > prev_count:
-			badge_panel.pivot_offset = badge_panel.get_combined_minimum_size() * 0.5
-			badge_panel.scale = Vector2(1.22, 1.22)
-			var tw := badge_panel.create_tween()
-			tw.tween_property(badge_panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if gained_item and _inventory_btn != null and (_inventory_popup == null or not _inventory_popup.visible):
+		_inventory_btn.pivot_offset = _inventory_btn.size * 0.5
+		_inventory_btn.scale = Vector2(1.16, 1.16)
+		var tw := _inventory_btn.create_tween()
+		tw.tween_property(_inventory_btn, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	_prev_inventory = miner.inventory.duplicate()
 
@@ -2299,6 +2329,12 @@ func _input(event: InputEvent) -> void:
 	if _is_transitioning():
 		return
 	if event.is_action_pressed("ui_cancel"):
+		if _inventory_popup and _inventory_popup.visible:
+			_inventory_popup.set_popup_open(false)
+			if _inventory_btn:
+				_style_button(_inventory_btn, false, false)
+			get_viewport().set_input_as_handled()
+			return
 		if _chapter_complete_popup and _chapter_complete_popup.visible:
 			_close_chapter_complete_popup()
 			get_viewport().set_input_as_handled()

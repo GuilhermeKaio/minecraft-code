@@ -31,6 +31,8 @@ const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle
 @onready var _shadows_check: CheckButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/ShadowsBox/ShadowsCheck
 @onready var _render_scale_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleSlider
 @onready var _render_scale_value_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleValueLabel
+@onready var _bg_layers_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/BgLayersBox/BgLayersSlider
+@onready var _bg_layers_value_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/BgLayersBox/BgLayersValueLabel
 @onready var _code_grid: VBoxContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid
 @onready var _code_lang_label: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow/CodeLangLabel
 @onready var _code_lang_select: OptionButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow/CodeLangSelect
@@ -43,6 +45,7 @@ var _snapshot: Dictionary = {}
 var _active_tab: int = 0
 var _syncing_video: bool = false
 var _syncing_code: bool = false
+var _dragging_bg_layers: bool = false
 
 
 func _ready() -> void:
@@ -75,6 +78,15 @@ func _ready() -> void:
 		_render_scale_value_lbl.text = "%d%%" % roundi(v * 100.0)
 		_on_custom_video_changed()
 	)
+	_bg_layers_slider.drag_started.connect(func() -> void:
+		_dragging_bg_layers = true
+	)
+	_bg_layers_slider.drag_ended.connect(func(value_changed: bool) -> void:
+		_dragging_bg_layers = false
+		if value_changed:
+			_on_custom_video_changed()
+	)
+	_bg_layers_slider.value_changed.connect(_on_bg_layers_value_changed)
 
 	_cancel_btn.pressed.connect(_cancel_and_close)
 	_apply_btn.pressed.connect(_apply_and_close)
@@ -109,7 +121,20 @@ func _on_code_lang_selected(idx: int) -> void:
 		return
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
-		session.set_code_language(idx, true)
+		session.set_code_language(idx, true, false)
+
+
+func _on_bg_layers_value_changed(v: float) -> void:
+	_bg_layers_value_lbl.text = "%d" % roundi(v)
+	if _syncing_video:
+		return
+	if _dragging_bg_layers:
+		# Defer world regeneration until drag release while immediately reflecting Custom preset.
+		_syncing_video = true
+		_quality_select.select(3)
+		_syncing_video = false
+		return
+	_on_custom_video_changed()
 
 
 func _sync_video_ui_from_session() -> void:
@@ -120,6 +145,11 @@ func _sync_video_ui_from_session() -> void:
 		_shadows_check.set_pressed_no_signal(bool(session.shadows_enabled))
 		_render_scale_slider.set_value_no_signal(float(session.render_scale_3d))
 		_render_scale_value_lbl.text = "%d%%" % roundi(float(session.render_scale_3d) * 100.0)
+		var min_layers: int = int(session.MIN_BG_LAYER_COUNT)
+		var max_layers: int = int(session.MAX_BG_LAYER_COUNT)
+		var layers: int = clampi(int(session.bg_layer_count), min_layers, max_layers)
+		_bg_layers_slider.set_value_no_signal(float(layers))
+		_bg_layers_value_lbl.text = "%d" % layers
 	_syncing_video = false
 
 
@@ -130,7 +160,7 @@ func _on_quality_preset_selected(idx: int) -> void:
 	if session == null:
 		return
 	if idx < 3:
-		session.apply_quality_preset(idx, true)
+		session.apply_quality_preset(idx, true, false)
 		_sync_video_ui_from_session()
 	else:
 		_on_custom_video_changed()
@@ -148,13 +178,15 @@ func _on_custom_video_changed() -> void:
 	session.set_graphics_settings(
 		3,
 		_shadows_check.button_pressed,
-		int(session.bg_layer_count),
+		roundi(_bg_layers_slider.value),
 		_render_scale_slider.value,
-		true
+		true,
+		false
 	)
 
 
 func open_options() -> void:
+	_dragging_bg_layers = false
 	var session := get_node_or_null("/root/GameSession")
 	_snapshot = {
 		"master": _get_bus_linear("Master"),
@@ -185,6 +217,7 @@ func open_options() -> void:
 func _cancel_and_close() -> void:
 	if not visible:
 		return
+	_dragging_bg_layers = false
 	if not _snapshot.is_empty():
 		_set_bus_linear("Master", _snapshot["master"])
 		_set_bus_linear("Music", _snapshot["music"])
@@ -197,9 +230,10 @@ func _cancel_and_close() -> void:
 				bool(_snapshot["shadows_enabled"]),
 				int(_snapshot["bg_layer_count"]),
 				float(_snapshot["render_scale_3d"]),
-				true
+				true,
+				false
 			)
-			session.set_code_language(int(_snapshot.get("code_language", MiniScriptLanguage.CodeLanguage.PT)), true)
+			session.set_code_language(int(_snapshot.get("code_language", MiniScriptLanguage.CodeLanguage.PT)), true, false)
 	visible = false
 	closed.emit()
 
@@ -207,6 +241,12 @@ func _cancel_and_close() -> void:
 func _apply_and_close() -> void:
 	if not visible:
 		return
+	if _dragging_bg_layers:
+		_dragging_bg_layers = false
+		_on_custom_video_changed()
+	var session := get_node_or_null("/root/GameSession")
+	if session != null:
+		session.save_user_settings()
 	visible = false
 	closed.emit()
 
@@ -351,9 +391,11 @@ func _apply_styles() -> void:
 	_style_slider(_music_slider)
 	_style_slider(_sfx_slider)
 	_style_slider(_render_scale_slider)
+	_style_slider(_bg_layers_slider)
 	_mute_check.add_theme_color_override("font_color", Color("#1A1A1A"))
 	_shadows_check.add_theme_color_override("font_color", Color("#1A1A1A"))
 	_render_scale_value_lbl.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_bg_layers_value_lbl.add_theme_color_override("font_color", Color("#1A1A1A"))
 	for child: Node in _video_grid.get_children():
 		if child is Label:
 			(child as Label).add_theme_color_override("font_color", Color("#1A1A1A"))

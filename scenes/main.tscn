@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" uid="uid://d4ore8tuner1p" path="res://scenes/ui/ore_tuner_panel.tscn" id="11_ore_tuner"]
 [ext_resource type="PackedScene" uid="uid://t8taskpanel01" path="res://scenes/ui/tutorial_task_panel.tscn" id="12_task_panel"]
 [ext_resource type="PackedScene" uid="uid://t8functooltip01" path="res://scenes/ui/function_tooltip.tscn" id="13_func_tooltip"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inventory_popup.tscn" id="14_inv_popup"]
 
 [node name="MainPoC" type="Node3D" unique_id=681625583]
 script = ExtResource("1_main")
@@ -42,9 +43,12 @@ layout_mode = 1
 [node name="CameraToolbar" parent="UILayer/UIRoot" unique_id=1448811011 instance=ExtResource("5_choun")]
 layout_mode = 1
 offset_left = 32.0
-offset_top = -81.0
-offset_right = 674.0
+offset_top = -8.0
+offset_right = 32.0
 offset_bottom = -8.0
+
+[node name="InventoryPopup" parent="UILayer/UIRoot" unique_id=1448811012 instance=ExtResource("14_inv_popup")]
+layout_mode = 0
 
 [node name="BlockHoverTooltip" parent="UILayer/UIRoot" unique_id=1505853724 instance=ExtResource("6_ya4ey")]
 layout_mode = 0

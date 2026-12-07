@@ -19,6 +19,10 @@ enum QualityPreset {
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 const GAMEPLAY_SCENE_PATH: String = "res://scenes/main.tscn"
 const USER_SETTINGS_PATH: String = "user://user_settings.cfg"
+const MIN_BG_LAYER_COUNT: int = 4
+const MAX_BG_LAYER_COUNT: int = 256
+const MIN_RENDER_SCALE_3D: float = 0.5
+const MAX_RENDER_SCALE_3D: float = 1.0
 
 const QUALITY_PRESETS: Dictionary = {
 	QualityPreset.LOW: {
@@ -52,10 +56,11 @@ var bg_layer_count: int = 24
 var render_scale_3d: float = 1.00
 var chunk_load_radius: int = 4
 var chunk_unload_radius: int = 6
+var user_settings_path: String = USER_SETTINGS_PATH
 
 
 func _ready() -> void:
-	_load_user_settings()
+	load_user_settings()
 
 
 ## Returns true when Creative (sandbox) mode is active.
@@ -73,33 +78,56 @@ func is_portuguese_code() -> bool:
 	return code_language == MiniScriptLanguage.CodeLanguage.PT
 
 
-## Updates the active MiniScript code language, persists it, and notifies listeners.
-func set_code_language(lang: int, emit_sig: bool = true) -> void:
+## Updates the active MiniScript code language, optionally persists it, and notifies listeners.
+func set_code_language(lang: int, emit_sig: bool = true, persist: bool = true) -> void:
 	var normalized: int = MiniScriptLanguage.CodeLanguage.EN if lang == MiniScriptLanguage.CodeLanguage.EN else MiniScriptLanguage.CodeLanguage.PT
 	var changed: bool = (code_language != normalized)
 	code_language = normalized
-	_save_user_settings()
+	if persist:
+		save_user_settings()
 	if emit_sig and changed:
 		code_language_changed.emit(code_language)
 
 
-func _load_user_settings() -> void:
+## Loads persisted editor and video settings from disk.
+func load_user_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(USER_SETTINGS_PATH) != OK:
+	if cfg.load(user_settings_path) != OK:
 		return
 	var saved_lang: int = int(cfg.get_value("editor", "code_language", MiniScriptLanguage.CodeLanguage.PT))
 	code_language = MiniScriptLanguage.CodeLanguage.EN if saved_lang == MiniScriptLanguage.CodeLanguage.EN else MiniScriptLanguage.CodeLanguage.PT
 
+	if cfg.has_section("video"):
+		var saved_preset: int = clampi(
+			int(cfg.get_value("video", "quality_preset", QualityPreset.MEDIUM)),
+			QualityPreset.LOW,
+			QualityPreset.CUSTOM
+		)
+		if QUALITY_PRESETS.has(saved_preset):
+			apply_quality_preset(saved_preset, false, false)
+		else:
+			var saved_shadows: bool = bool(cfg.get_value("video", "shadows_enabled", true))
+			var saved_bg_layers: int = int(cfg.get_value("video", "bg_layer_count", 24))
+			var saved_scale: float = float(cfg.get_value("video", "render_scale_3d", 1.0))
+			set_graphics_settings(QualityPreset.CUSTOM, saved_shadows, saved_bg_layers, saved_scale, false, false)
+	else:
+		apply_quality_preset(QualityPreset.MEDIUM, false, false)
 
-func _save_user_settings() -> void:
+
+## Saves editor and video settings to disk while preserving unrelated sections.
+func save_user_settings() -> void:
 	var cfg := ConfigFile.new()
-	cfg.load(USER_SETTINGS_PATH)
+	cfg.load(user_settings_path)
 	cfg.set_value("editor", "code_language", code_language)
-	cfg.save(USER_SETTINGS_PATH)
+	cfg.set_value("video", "quality_preset", quality_preset)
+	cfg.set_value("video", "shadows_enabled", shadows_enabled)
+	cfg.set_value("video", "bg_layer_count", bg_layer_count)
+	cfg.set_value("video", "render_scale_3d", render_scale_3d)
+	cfg.save(user_settings_path)
 
 
 ## Applies a named video quality preset (`LOW`, `MEDIUM`, `HIGH`).
-func apply_quality_preset(preset_idx: int, emit_sig: bool = true) -> void:
+func apply_quality_preset(preset_idx: int, emit_sig: bool = true, persist: bool = true) -> void:
 	if QUALITY_PRESETS.has(preset_idx):
 		var cfg: Dictionary = QUALITY_PRESETS[preset_idx]
 		quality_preset = preset_idx
@@ -110,24 +138,27 @@ func apply_quality_preset(preset_idx: int, emit_sig: bool = true) -> void:
 		chunk_unload_radius = int(cfg["chunk_unload_radius"])
 	else:
 		quality_preset = QualityPreset.CUSTOM
+	if persist:
+		save_user_settings()
 	if emit_sig:
 		graphics_settings_changed.emit()
 
 
-## Updates individual video settings and optionally notifies active scenes.
+## Updates individual video settings and optionally persists and notifies active scenes.
 func set_graphics_settings(
 	preset_idx: int,
 	shadows: bool,
 	bg_layers: int,
 	scale_3d: float,
-	emit_sig: bool = true
+	emit_sig: bool = true,
+	persist: bool = true
 ) -> void:
-	quality_preset = preset_idx
+	quality_preset = clampi(preset_idx, QualityPreset.LOW, QualityPreset.CUSTOM)
 	shadows_enabled = shadows
-	bg_layer_count = clampi(bg_layers, 4, 64)
-	render_scale_3d = clampf(scale_3d, 0.5, 1.0)
-	if QUALITY_PRESETS.has(preset_idx):
-		var cfg: Dictionary = QUALITY_PRESETS[preset_idx]
+	bg_layer_count = clampi(bg_layers, MIN_BG_LAYER_COUNT, MAX_BG_LAYER_COUNT)
+	render_scale_3d = clampf(scale_3d, MIN_RENDER_SCALE_3D, MAX_RENDER_SCALE_3D)
+	if QUALITY_PRESETS.has(quality_preset):
+		var cfg: Dictionary = QUALITY_PRESETS[quality_preset]
 		chunk_load_radius = int(cfg["chunk_load_radius"])
 		chunk_unload_radius = int(cfg["chunk_unload_radius"])
 	elif bg_layer_count <= 14:
@@ -139,6 +170,8 @@ func set_graphics_settings(
 	else:
 		chunk_load_radius = 5
 		chunk_unload_radius = 7
+	if persist:
+		save_user_settings()
 	if emit_sig:
 		graphics_settings_changed.emit()
 

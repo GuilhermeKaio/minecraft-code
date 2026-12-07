@@ -65,7 +65,7 @@ text = "CAMADAS"
 custom_minimum_size = Vector2(82, 32)
 layout_mode = 2
 min_value = 1.0
-max_value = 100.0
+max_value = 256.0
 value = 64.0
 rounded = true
 

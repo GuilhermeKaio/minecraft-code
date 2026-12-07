@@ -1,5 +1,17 @@
 [gd_scene format=3 uid="uid://dxjkxft010x8a"]
 
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_camera_view.png" id="1_camera"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_unlocked.png" id="2_unlocked"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_zoom.png" id="3_zoom"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_inventory.png" id="4_inventory"]
+
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_separator"]
+color = Color(0.68, 0.72, 0.76, 0.7)
+grow_begin = -6.0
+grow_end = -6.0
+thickness = 2
+vertical = true
+
 [node name="CameraToolbar" type="PanelContainer" unique_id=1448811011]
 anchors_preset = 2
 anchor_top = 1.0
@@ -14,42 +26,77 @@ grow_vertical = 0
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CenterMinerBtn" type="Button" parent="HBoxContainer" unique_id=1060297370]
-custom_minimum_size = Vector2(152, 32)
+[node name="CameraIcon" type="TextureRect" parent="HBoxContainer" unique_id=1810190116]
+self_modulate = Color(0.101960786, 0.101960786, 0.101960786, 1)
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "CENTRALIZAR MINER"
+size_flags_vertical = 4
+tooltip_text = "Controles da câmera"
+mouse_filter = 0
+texture = ExtResource("1_camera")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="LockMinerBtn" type="Button" parent="HBoxContainer" unique_id=1872373507]
-custom_minimum_size = Vector2(168, 32)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
+tooltip_text = "Travar câmera no Miner (Desativado)
+Clique para a câmera acompanhar o Miner automaticamente."
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "TRAVAR NO MINER: OFF"
+theme_override_constants/icon_max_width = 24
+icon = ExtResource("2_unlocked")
+icon_alignment = 1
+expand_icon = true
 
-[node name="ZoomLabel" type="Label" parent="HBoxContainer" unique_id=1810190116]
+[node name="ZoomSpacer" type="Control" parent="HBoxContainer" unique_id=1060297370]
+custom_minimum_size = Vector2(4, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "ZOOM"
+mouse_filter = 2
 
 [node name="ZoomBtn0" type="Button" parent="HBoxContainer" unique_id=44067977]
-custom_minimum_size = Vector2(72, 32)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
+tooltip_text = "Zoom: Perto
+Aproxima a câmera para ver detalhes de perto."
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "PERTO"
+theme_override_constants/icon_max_width = 15
+icon = ExtResource("3_zoom")
+icon_alignment = 1
+expand_icon = true
 
 [node name="ZoomBtn1" type="Button" parent="HBoxContainer" unique_id=1182621610]
-custom_minimum_size = Vector2(72, 32)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
+tooltip_text = "Zoom: Médio
+Define a distância padrão da câmera."
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "MÉDIO"
+theme_override_constants/icon_max_width = 22
+icon = ExtResource("3_zoom")
+icon_alignment = 1
+expand_icon = true
 
 [node name="ZoomBtn2" type="Button" parent="HBoxContainer" unique_id=898566104]
-custom_minimum_size = Vector2(72, 32)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
+tooltip_text = "Zoom: Longe
+Afasta a câmera para visualizar uma área maior do mundo."
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "LONGE"
+theme_override_constants/icon_max_width = 30
+icon = ExtResource("3_zoom")
+icon_alignment = 1
+expand_icon = true
+
+[node name="InventorySeparator" type="VSeparator" parent="HBoxContainer" unique_id=1810190117]
+layout_mode = 2
+theme_override_styles/separator = SubResource("StyleBoxLine_separator")
+
+[node name="InventoryBtn" type="Button" parent="HBoxContainer" unique_id=1810190118]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+tooltip_text = "Inventário
+Abre ou fecha o inventário de blocos coletados pelo Miner."
+mouse_default_cursor_shape = 2
+theme_override_constants/icon_max_width = 24
+icon = ExtResource("4_inventory")
+icon_alignment = 1
+expand_icon = true

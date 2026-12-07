@@ -2,6 +2,7 @@ class_name Camera25D
 extends Camera3D
 
 signal lock_changed(is_locked: bool)
+signal manual_zoom_changed()
 
 const MIN_Z: float = 8.0
 const MAX_Z: float = 95.0
@@ -108,10 +109,12 @@ func handle_world_input(event: InputEvent) -> void:
 			var step: float = zoom_step * (ctrl_zoom_multiplier if mb.is_command_or_control_pressed() else 1.0)
 			target_pos.z = clampf(target_pos.z - step, MIN_Z, _get_max_z())
 			_clamp_target()
+			manual_zoom_changed.emit()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var step: float = zoom_step * (ctrl_zoom_multiplier if mb.is_command_or_control_pressed() else 1.0)
 			target_pos.z = clampf(target_pos.z + step, MIN_Z, _get_max_z())
 			_clamp_target()
+			manual_zoom_changed.emit()
 	elif event is InputEventMouseMotion and _is_dragging:
 		var mm := event as InputEventMouseMotion
 		if is_locked_on_target and mm.relative != Vector2.ZERO:

@@ -179,49 +179,54 @@ theme_override_constants/v_separation = 28
 columns = 4
 
 [node name="QualityLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001031]
-custom_minimum_size = Vector2(110, 0)
+custom_minimum_size = Vector2(116, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Qualidade"
 vertical_alignment = 1
 
 [node name="QualitySelect" type="OptionButton" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001032]
-custom_minimum_size = Vector2(220, 38)
+custom_minimum_size = Vector2(200, 38)
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 15
 
 [node name="ShadowsLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001033]
-custom_minimum_size = Vector2(120, 0)
+custom_minimum_size = Vector2(116, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Sombras"
 vertical_alignment = 1
 
 [node name="ShadowsBox" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001034]
+custom_minimum_size = Vector2(200, 38)
 layout_mode = 2
+size_flags_horizontal = 3
 alignment = 2
 
 [node name="ShadowsCheck" type="CheckButton" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/ShadowsBox" unique_id=2021001035]
 layout_mode = 2
+size_flags_vertical = 4
 mouse_default_cursor_shape = 2
 button_pressed = true
 
 [node name="RenderScaleLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001038]
-custom_minimum_size = Vector2(120, 0)
+custom_minimum_size = Vector2(116, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Escala 3D"
 vertical_alignment = 1
 
 [node name="RenderScaleBox" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001039]
+custom_minimum_size = Vector2(200, 28)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
 [node name="RenderScaleSlider" type="HSlider" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox" unique_id=2021001040]
-custom_minimum_size = Vector2(160, 28)
+custom_minimum_size = Vector2(140, 28)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -232,10 +237,45 @@ step = 0.05
 value = 1.0
 
 [node name="RenderScaleValueLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox" unique_id=2021001041]
-custom_minimum_size = Vector2(46, 0)
+custom_minimum_size = Vector2(48, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "100%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="BgLayersLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001048]
+custom_minimum_size = Vector2(116, 0)
+layout_mode = 2
+tooltip_text = "Quantidade de camadas de blocos renderizadas ao fundo (4 a 256)."
+theme_override_font_sizes/font_size = 16
+text = "Blocos atrás"
+vertical_alignment = 1
+
+[node name="BgLayersBox" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid" unique_id=2021001049]
+custom_minimum_size = Vector2(200, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="BgLayersSlider" type="HSlider" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/BgLayersBox" unique_id=2021001050]
+custom_minimum_size = Vector2(140, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+tooltip_text = "Quantidade de camadas de blocos renderizadas ao fundo (4 a 256)."
+min_value = 4.0
+max_value = 256.0
+step = 1.0
+value = 24.0
+rounded = true
+
+[node name="BgLayersValueLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/BgLayersBox" unique_id=2021001051]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "24"
 horizontal_alignment = 2
 vertical_alignment = 1
 
