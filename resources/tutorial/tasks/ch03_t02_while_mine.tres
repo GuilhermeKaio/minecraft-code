@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch03_t02_while_mine"
+title = "2. Escavar até a Bedrock (while)"
+objective_text = "Cave para baixo com 'while' usando inspect_down() != \"bedrock\", chegue em Y ≤ 2 e colete 1 ouro nas laterais."
+keep_previous_code = false
+starter_code = "# Cave ate encontrar bedrock abaixo, verificando as laterais em busca de ouro (\"gold\")
+while inspect_down() != \"bedrock\":
+	if inspect_right() == \"gold\":
+		mine_right()
+	if inspect_left() == \"gold\":
+		mine_left()
+	# Cave para baixo aqui:
+	
+"
+hints = PackedStringArray("Dentro do loop 'while', você já está verificando ouro à esquerda e à direita — falta escavar para baixo a cada passo.", "Adicione mine_down() no final do corpo do 'while' para descer continuamente até a bedrock.", "Exemplo de código:\nwhile inspect_down() != \"bedrock\":\n\tif inspect_right() == \"gold\":\n\t\tmine_right()\n\tif inspect_left() == \"gold\":\n\t\tmine_left()\n\tmine_down()")
+highlighted_commands = PackedStringArray("while cond:", "inspect_down()", "mine_down()", "inspect_left()")
+complete_immediately_on_goals = true
+use_revisit_spawn = true
+revisit_spawn_pos = Vector2i(56, 29)
+revisit_world_blocks = {
+Vector2i(57, 29): "air"
+}
+require_max_y = true
+target_max_y = 2
+required_collected_items = {
+"gold": 1
+}
+required_constructs = Array[String](["while", "if"])
+required_commands = Array[String](["inspect_down"])

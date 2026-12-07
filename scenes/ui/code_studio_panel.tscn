@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://rolu6imddhx5"]
 
+[ext_resource type="Script" path="res://scripts/miniscript_code_edit.gd" id="1_ms_code_edit"]
+
 [node name="FloatingCodePanel" type="PanelContainer" unique_id=111260913]
 custom_minimum_size = Vector2(360, 0)
 offset_left = 24.0
@@ -34,7 +36,7 @@ custom_minimum_size = Vector2(72, 32)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 12
-text = "FASES"
+text = "TRILHA"
 
 [node name="ToggleButton" type="Button" parent="RootVBox/HeaderRow" unique_id=208308455]
 custom_minimum_size = Vector2(36, 32)
@@ -70,8 +72,10 @@ grow_vertical = 2
 theme_override_font_sizes/font_size = 14
 gutters_draw_executing_lines = true
 gutters_draw_line_numbers = true
+code_completion_enabled = true
 indent_automatic = true
 auto_brace_completion_enabled = true
+script = ExtResource("1_ms_code_edit")
 
 [node name="FontControls" type="HBoxContainer" parent="RootVBox/BodyContainer/CodeEditContainer" unique_id=95640489]
 layout_mode = 1

@@ -1,0 +1,46 @@
+[gd_scene format=3 uid="uid://t8chapcard01"]
+
+[node name="TutorialChapterCard" type="PanelContainer" unique_id=303000101]
+size_flags_horizontal = 3
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=303000102]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="VBoxContainer" unique_id=303000103]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IndexLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=303000104]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "CAPÍTULO 01"
+
+[node name="StatusLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=303000105]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "0 / 3 TAREFAS"
+
+[node name="TitleLabel" type="Label" parent="VBoxContainer" unique_id=303000106]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "01 / Título"
+
+[node name="SummaryLabel" type="Label" parent="VBoxContainer" unique_id=303000107]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Resumo do capítulo..."
+autowrap_mode = 3
+
+[node name="TasksListVBox" type="VBoxContainer" parent="VBoxContainer" unique_id=303000108]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="PlayButton" type="Button" parent="VBoxContainer" unique_id=303000109]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "INICIAR CAPÍTULO"

@@ -1,0 +1,100 @@
+[gd_scene format=3 uid="uid://wa4cf4fvuc77"]
+
+[node name="ChapterCompletePopup" type="Control" unique_id=304000101]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=304000102]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.1, 0.1, 0.56)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=304000103]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PopupWrapper" type="Control" parent="CenterContainer" unique_id=304000104]
+custom_minimum_size = Vector2(440, 340)
+layout_mode = 2
+
+[node name="CardPanel" type="PanelContainer" parent="CenterContainer/PopupWrapper" unique_id=304000105]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CardVBox" type="VBoxContainer" parent="CenterContainer/PopupWrapper/CardPanel" unique_id=304000106]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="SealCenter" type="CenterContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=304000107]
+layout_mode = 2
+
+[node name="SealBadge" type="PanelContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/SealCenter" unique_id=304000108]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+
+[node name="SealLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/SealCenter/SealBadge" unique_id=304000109]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "✓"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HeaderLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=304000110]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "CAPÍTULO CONCLUÍDO!"
+horizontal_alignment = 1
+
+[node name="ChapterTitleLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=304000111]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "01 / Primeiros Passos"
+horizontal_alignment = 1
+
+[node name="SummaryBox" type="PanelContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=304000112]
+layout_mode = 2
+
+[node name="SummaryLabel" type="Label" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/SummaryBox" unique_id=304000113]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Todas as tarefas deste capítulo foram concluídas."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ButtonsRow" type="HBoxContainer" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox" unique_id=304000114]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="ReplayButton" type="Button" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/ButtonsRow" unique_id=304000115]
+custom_minimum_size = Vector2(156, 42)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "REVER CAPÍTULO"
+
+[node name="NextChapterButton" type="Button" parent="CenterContainer/PopupWrapper/CardPanel/CardVBox/ButtonsRow" unique_id=304000116]
+custom_minimum_size = Vector2(190, 42)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "PRÓXIMO CAPÍTULO →"

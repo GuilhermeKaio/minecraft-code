@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch04_t03_surface_escape"
+title = "3. Retorno da Expedição"
+objective_text = "Saia das profundezas! Use 'while' e place_down() (cavando o teto se precisar) até alcançar a superfície real desta seed."
+keep_previous_code = false
+starter_code = "# Como o terreno e procedural, a altura exata da superficie varia!
+# Suba ate chegar acima do solo usando while, inspect_up(), mine_up() e place_down(\"any\").
+"
+hints = PackedStringArray("Lembre que blocos sólidos acima da cabeça impedem o Miner de subir ao usar place_down().", "Antes de place_down(\"any\"), verifique se inspect_up() != \"air\" e quebre com mine_up().", "Exemplo de código:\nwhile true:\n\tif inspect_up() != \"air\" and inspect_up() != \"bedrock\":\n\t\tmine_up()\n\tif not place_down(\"any\"):\n\t\tbreak")
+highlighted_commands = PackedStringArray("while cond:", "inspect_up()", "mine_up()", "place_down(\"any\")")
+complete_immediately_on_goals = true
+require_surface_reached = true
+required_constructs = Array[String](["while"])
+required_commands = Array[String](["place_down"])

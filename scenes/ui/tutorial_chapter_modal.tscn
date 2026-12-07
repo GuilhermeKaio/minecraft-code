@@ -1,0 +1,88 @@
+[gd_scene format=3 uid="uid://wa4cf1fi8777"]
+
+[node name="TutorialChapterModal" type="Control" unique_id=302000101]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=302000102]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.6784314)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=302000103]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ModalPanel" type="PanelContainer" parent="CenterContainer" unique_id=302000104]
+custom_minimum_size = Vector2(860, 580)
+layout_mode = 2
+
+[node name="ModalVBox" type="VBoxContainer" parent="CenterContainer/ModalPanel" unique_id=302000105]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/ModalPanel/ModalVBox" unique_id=302000106]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleVBox" type="VBoxContainer" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=302000107]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow/TitleVBox" unique_id=302000108]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "TRILHA DO TUTORIAL"
+
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow/TitleVBox" unique_id=302000109]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Complete as tarefas em sequência para desbloquear novos capítulos"
+
+[node name="ProgressLabel" type="Label" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=302000110]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0 / 12 TAREFAS"
+vertical_alignment = 1
+
+[node name="ResetProgressButton" type="Button" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=302000111]
+custom_minimum_size = Vector2(148, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 11
+text = "RESETAR PROGRESSO"
+
+[node name="CloseButton" type="Button" parent="CenterContainer/ModalPanel/ModalVBox/HeaderRow" unique_id=302000112]
+custom_minimum_size = Vector2(88, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "FECHAR"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="CenterContainer/ModalPanel/ModalVBox" unique_id=302000113]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ChapterGrid" type="GridContainer" parent="CenterContainer/ModalPanel/ModalVBox/ScrollContainer" unique_id=302000114]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+columns = 2

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch03_t01_inspect_if"
+title = "1. Inspecionar e Decidir (if)"
+objective_text = "Use inspect_right() com 'if' para verificar se há ferro à direita e minerá-lo apenas quando for \"iron\"."
+keep_previous_code = false
+starter_code = "# Use inspect_right() para descobrir qual bloco esta a sua direita
+# Se o bloco for \"iron\", quebre-o com mine_right()
+if inspect_right() == \"iron\":
+	pass
+"
+hints = PackedStringArray("inspect_right() retorna o nome do bloco à direita como texto, por exemplo \"stone\" ou \"iron\".", "Substitua 'pass' por mine_right() dentro do bloco 'if'.", "Exemplo de código:\nif inspect_right() == \"iron\":\n\tmine_right()")
+highlighted_commands = PackedStringArray("inspect_right()", "inspect_left()", "if cond:")
+complete_immediately_on_goals = false
+required_collected_items = {
+"iron": 1
+}
+required_constructs = Array[String](["if"])
+required_commands = Array[String](["inspect_right"])

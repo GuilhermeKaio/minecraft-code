@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="TutorialChapter" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_chapter.gd" id="1_chap"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch02_t01_for_walk.tres" id="2_t1"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch02_t02_bridge.tres" id="3_t2"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch02_t03_pillar_climb.tres" id="4_t3"]
+
+[resource]
+script = ExtResource("1_chap")
+chapter_id = "chapter_02_loops_building"
+title = "02 / Repetição e Construção"
+summary = "Domine loops 'for' para caminhar, construir pontes e escalar obstáculos."
+use_default_sandbox = true
+use_procedural_terrain = false
+custom_blocks = {
+Vector2i(59, 29): "air",
+Vector2i(59, 30): "air",
+Vector2i(61, 26): "stone",
+Vector2i(61, 27): "stone",
+Vector2i(62, 26): "stone",
+Vector2i(62, 27): "stone",
+Vector2i(63, 26): "stone",
+Vector2i(63, 27): "stone",
+Vector2i(65, 30): "stone",
+Vector2i(65, 31): "stone",
+Vector2i(66, 30): "stone",
+Vector2i(66, 31): "stone",
+Vector2i(67, 30): "stone",
+Vector2i(67, 31): "stone",
+Vector2i(68, 30): "air",
+Vector2i(68, 31): "air"
+}
+spawn_pos = Vector2i(56, 29)
+initial_inventory = {
+"diamond": 0,
+"dirt": 10,
+"gold": 0,
+"iron": 0,
+"stone": 20,
+"wood": 5
+}
+tasks = Array[Resource("res://scripts/tutorial_task.gd")]([ExtResource("2_t1"), ExtResource("3_t2"), ExtResource("4_t3")])

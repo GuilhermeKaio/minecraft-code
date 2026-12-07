@@ -1,0 +1,146 @@
+[gd_scene format=3 uid="uid://wrwua30td777"]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task_panel.gd" id="1_panel_script"]
+
+[node name="TutorialTaskPanel" type="PanelContainer" unique_id=301000101]
+custom_minimum_size = Vector2(408, 0)
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -432.0
+offset_top = 10.0
+offset_right = -24.0
+offset_bottom = 320.0
+grow_horizontal = 0
+script = ExtResource("1_panel_script")
+
+[node name="RootVBox" type="VBoxContainer" parent="." unique_id=301000102]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="RootVBox" unique_id=301000103]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChapterBadge" type="Label" parent="RootVBox/HeaderRow" unique_id=301000104]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "CAPÍTULO 01 • ETAPA 1/3"
+
+[node name="ChaptersBtn" type="Button" parent="RootVBox/HeaderRow" unique_id=301000105]
+custom_minimum_size = Vector2(76, 30)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 11
+text = "TRILHA"
+
+[node name="ToggleBtn" type="Button" parent="RootVBox/HeaderRow" unique_id=301000106]
+custom_minimum_size = Vector2(34, 30)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "-"
+
+[node name="BodyVBox" type="VBoxContainer" parent="RootVBox" unique_id=301000107]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StepsRow" type="HBoxContainer" parent="RootVBox/BodyVBox" unique_id=301000108]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TaskTitleLabel" type="Label" parent="RootVBox/BodyVBox" unique_id=301000109]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Título da Tarefa"
+autowrap_mode = 3
+
+[node name="ObjectiveLabel" type="RichTextLabel" parent="RootVBox/BodyVBox" unique_id=301000110]
+layout_mode = 2
+theme_override_font_sizes/normal_font_size = 13
+bbcode_enabled = true
+text = "Descrição do objetivo da tarefa."
+fit_content = true
+scroll_active = false
+meta_underlined = true
+
+[node name="ChecklistSection" type="VBoxContainer" parent="RootVBox/BodyVBox" unique_id=301000111]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChecklistHeader" type="Label" parent="RootVBox/BodyVBox/ChecklistSection" unique_id=301000112]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "OBJETIVOS"
+
+[node name="ChecklistVBox" type="VBoxContainer" parent="RootVBox/BodyVBox/ChecklistSection" unique_id=301000113]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CommandsSection" type="VBoxContainer" parent="RootVBox/BodyVBox" unique_id=301000114]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CommandsHeader" type="Label" parent="RootVBox/BodyVBox/CommandsSection" unique_id=301000115]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "COMANDOS DA ETAPA"
+
+[node name="CommandsFlow" type="HFlowContainer" parent="RootVBox/BodyVBox/CommandsSection" unique_id=301000116]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="HintsSection" type="VBoxContainer" parent="RootVBox/BodyVBox" unique_id=301000117]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HintBtn" type="Button" parent="RootVBox/BodyVBox/HintsSection" unique_id=301000118]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "Ver Dica (0/3)"
+
+[node name="HintsListVBox" type="VBoxContainer" parent="RootVBox/BodyVBox/HintsSection" unique_id=301000119]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CompletedBanner" type="PanelContainer" parent="RootVBox/BodyVBox" unique_id=301000120]
+visible = false
+layout_mode = 2
+
+[node name="BannerLabel" type="Label" parent="RootVBox/BodyVBox/CompletedBanner" unique_id=301000121]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "✓ Tarefa concluída! Avance quando quiser."
+horizontal_alignment = 1
+
+[node name="FooterRow" type="HBoxContainer" parent="RootVBox/BodyVBox" unique_id=301000122]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ResetTaskBtn" type="Button" parent="RootVBox/BodyVBox/FooterRow" unique_id=301000123]
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "Reiniciar"
+
+[node name="RestoreCodeBtn" type="Button" parent="RootVBox/BodyVBox/FooterRow" unique_id=301000124]
+custom_minimum_size = Vector2(108, 36)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "Código Inicial"
+
+[node name="NextTaskBtn" type="Button" parent="RootVBox/BodyVBox/FooterRow" unique_id=301000125]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "Próxima Tarefa →"

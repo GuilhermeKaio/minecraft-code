@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch01_t01_move"
+title = "1. Mover até a Árvore"
+objective_text = "Faça o Miner andar para a direita até ficar em frente à árvore em (58, 29)."
+keep_previous_code = false
+starter_code = "# Use move_right() para andar ate a celula marcada em (58, 29)
+move_right()
+"
+hints = PackedStringArray("Cada chamada de move_right() move o Miner 1 bloco para a direita.", "Você começou em (56, 29) e precisa chegar em (58, 29): faltam 2 passos.", "Exemplo de código:\nmove_right()\nmove_right()")
+highlighted_commands = PackedStringArray("move_right()", "move_left()")
+complete_immediately_on_goals = false
+require_target_pos = true
+target_pos = Vector2i(58, 29)
+target_pos_tolerance = 0
+required_commands = Array[String](["move_right"])

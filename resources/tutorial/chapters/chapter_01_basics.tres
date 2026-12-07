@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TutorialChapter" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_chapter.gd" id="1_chap"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch01_t01_move.tres" id="2_t1"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch01_t02_mine_wood.tres" id="3_t2"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch01_t03_mine_iron.tres" id="4_t3"]
+
+[resource]
+script = ExtResource("1_chap")
+chapter_id = "chapter_01_basics"
+title = "01 / Primeiros Passos"
+summary = "Aprenda os comandos básicos de movimento e mineração em sequência."
+use_default_sandbox = true
+use_procedural_terrain = false
+custom_blocks = {
+Vector2i(59, 27): "iron",
+Vector2i(59, 30): "air"
+}
+spawn_pos = Vector2i(56, 29)
+initial_inventory = {
+"diamond": 0,
+"dirt": 5,
+"gold": 0,
+"iron": 0,
+"stone": 5,
+"wood": 0
+}
+tasks = Array[Resource("res://scripts/tutorial_task.gd")]([ExtResource("2_t1"), ExtResource("3_t2"), ExtResource("4_t3")])

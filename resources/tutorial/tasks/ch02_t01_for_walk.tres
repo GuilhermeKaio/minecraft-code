@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch02_t01_for_walk"
+title = "1. Caminhar com Loop for"
+objective_text = "Use um loop 'for' para caminhar 4 blocos até a beira do canal em (60, 29)."
+keep_previous_code = false
+starter_code = "# Em vez de repetir move_right() varias vezes, use um loop 'for'!
+for passo in range(4):
+	# Escreva o comando de movimento aqui (com indentacao)
+	pass
+"
+hints = PackedStringArray("Um loop 'for passo in range(4):' executa o bloco indentado 4 vezes seguidas.", "Substitua 'pass' por move_right() dentro do loop.", "Exemplo de código:\nfor passo in range(4):\n\tmove_right()")
+highlighted_commands = PackedStringArray("for i in range(n):", "move_right()")
+complete_immediately_on_goals = false
+require_target_pos = true
+target_pos = Vector2i(60, 29)
+target_pos_tolerance = 0
+required_constructs = Array[String](["for"])

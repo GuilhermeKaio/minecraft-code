@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TutorialSequence" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_sequence.gd" id="1_seq"]
+[ext_resource type="Resource" path="res://resources/tutorial/chapters/chapter_01_basics.tres" id="2_c1"]
+[ext_resource type="Resource" path="res://resources/tutorial/chapters/chapter_02_loops_building.tres" id="3_c2"]
+[ext_resource type="Resource" path="res://resources/tutorial/chapters/chapter_03_sensors_logic.tres" id="4_c3"]
+[ext_resource type="Resource" path="res://resources/tutorial/chapters/chapter_04_procedural.tres" id="5_c4"]
+
+[resource]
+script = ExtResource("1_seq")
+sequence_id = "main_tutorial"
+title = "Trilha MineCode"
+chapters = Array[Resource("res://scripts/tutorial_chapter.gd")]([ExtResource("2_c1"), ExtResource("3_c2"), ExtResource("4_c3"), ExtResource("5_c4")])

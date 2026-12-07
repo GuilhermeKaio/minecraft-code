@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch01_t03_mine_iron"
+title = "3. Escavar até o Ferro"
+objective_text = "Logo abaixo da grama há um minério de ferro! Cave para baixo para coletar 1 ferro."
+keep_previous_code = false
+starter_code = "# Em (59, 29), o primeiro bloco abaixo e grama e o segundo e ferro.
+# Escave para baixo usando mine_down():
+"
+hints = PackedStringArray("Ao usar mine_down(), o Miner quebra o bloco abaixo dos pés e cai automaticamente 1 bloco.", "Você precisa quebrar a grama (1º bloco) e depois o ferro (2º bloco).", "Exemplo de código:\nmine_down()\nmine_down()")
+highlighted_commands = PackedStringArray("mine_down()", "mine_up()", "mine_left()")
+complete_immediately_on_goals = false
+use_revisit_spawn = true
+revisit_spawn_pos = Vector2i(59, 29)
+revisit_world_blocks = {
+Vector2i(59, 29): "air"
+}
+required_collected_items = {
+"iron": 1
+}
+required_commands = Array[String](["mine_down"])

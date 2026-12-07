@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch02_t02_bridge"
+title = "2. Construir a Ponte"
+objective_text = "Preencha os 3 espaços do canal em x=61..63 com blocos usando 'for' e place_down(), e atravesse até (64, 29)."
+keep_previous_code = false
+starter_code = "# Dica: ao andar para dentro do canal de 1 bloco e chamar place_down(\"stone\"),
+# o Miner sobe no bloco que acabou de colocar!
+for i in range(3):
+	pass
+"
+hints = PackedStringArray("Em cada repetição do loop, dê 1 passo para a direita (caindo no canal) e coloque um bloco abaixo dos pés com place_down(\"stone\").", "Depois que o loop preencher os 3 blocos, dê mais 1 passo para a direita para chegar em (64, 29).", "Exemplo de código:\nfor i in range(3):\n\tmove_right()\n\tplace_down(\"stone\")\nmove_right()")
+highlighted_commands = PackedStringArray("place_down(\"stone\")", "for i in range(3):", "move_right()")
+complete_immediately_on_goals = false
+use_revisit_spawn = true
+revisit_spawn_pos = Vector2i(60, 29)
+require_target_pos = true
+target_pos = Vector2i(64, 29)
+target_pos_tolerance = 0
+required_placed_blocks = {
+Vector2i(61, 28): "any",
+Vector2i(62, 28): "any",
+Vector2i(63, 28): "any"
+}
+required_constructs = Array[String](["for"])
+required_commands = Array[String](["place_down"])

@@ -1,0 +1,63 @@
+[gd_scene format=3 uid="uid://cpj7shjpvh30o"]
+
+[ext_resource type="Script" path="res://scripts/function_tooltip.gd" id="1_ft_script"]
+
+[node name="FunctionTooltip" type="PanelContainer" unique_id=305000101]
+visible = false
+z_index = 100
+custom_minimum_size = Vector2(280, 0)
+mouse_filter = 2
+script = ExtResource("1_ft_script")
+
+[node name="VBox" type="VBoxContainer" parent="." unique_id=305000102]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderRow" type="HBoxContainer" parent="VBox" unique_id=305000103]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SignatureLabel" type="Label" parent="VBox/HeaderRow" unique_id=305000104]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "move_right(passos = 1) -> bool"
+
+[node name="CategoryBadge" type="PanelContainer" parent="VBox/HeaderRow" unique_id=305000105]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CategoryLabel" type="Label" parent="VBox/HeaderRow/CategoryBadge" unique_id=305000106]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 10
+text = "MOVIMENTO"
+
+[node name="DescriptionLabel" type="Label" parent="VBox" unique_id=305000107]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+text = "Descrição da função."
+autowrap_mode = 3
+
+[node name="ReturnLabel" type="Label" parent="VBox" unique_id=305000108]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "Retorno..."
+autowrap_mode = 3
+
+[node name="ExamplePanel" type="PanelContainer" parent="VBox" unique_id=305000109]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ExampleLabel" type="Label" parent="VBox/ExamplePanel" unique_id=305000110]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "move_right()"

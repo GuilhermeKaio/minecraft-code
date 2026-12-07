@@ -6,11 +6,13 @@
 [ext_resource type="PackedScene" uid="uid://dytw5eeqlloss" path="res://scenes/ui/sandbox_toolbar.tscn" id="4_85g3d"]
 [ext_resource type="PackedScene" uid="uid://dxjkxft010x8a" path="res://scenes/ui/camera_toolbar.tscn" id="5_choun"]
 [ext_resource type="PackedScene" uid="uid://bg0t6tyhq0rkc" path="res://scenes/ui/block_hover_tooltip.tscn" id="6_ya4ey"]
-[ext_resource type="PackedScene" uid="uid://xawvtfusoe8m" path="res://scenes/ui/level_select_modal.tscn" id="7_eb6dy"]
-[ext_resource type="PackedScene" uid="uid://c6n3p8m4v2x1w" path="res://scenes/ui/level_complete_popup.tscn" id="8_popup"]
+[ext_resource type="PackedScene" uid="uid://t8chapmodal01" path="res://scenes/ui/tutorial_chapter_modal.tscn" id="7_eb6dy"]
+[ext_resource type="PackedScene" uid="uid://t8chappopup01" path="res://scenes/ui/chapter_complete_popup.tscn" id="8_popup"]
 [ext_resource type="PackedScene" uid="uid://eb7c7pw6wwa1" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
 [ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="10_options"]
 [ext_resource type="PackedScene" uid="uid://d4ore8tuner1p" path="res://scenes/ui/ore_tuner_panel.tscn" id="11_ore_tuner"]
+[ext_resource type="PackedScene" uid="uid://t8taskpanel01" path="res://scenes/ui/tutorial_task_panel.tscn" id="12_task_panel"]
+[ext_resource type="PackedScene" uid="uid://t8functooltip01" path="res://scenes/ui/function_tooltip.tscn" id="13_func_tooltip"]
 
 [node name="MainPoC" type="Node3D" unique_id=681625583]
 script = ExtResource("1_main")
@@ -47,12 +49,16 @@ offset_bottom = -8.0
 [node name="BlockHoverTooltip" parent="UILayer/UIRoot" unique_id=1505853724 instance=ExtResource("6_ya4ey")]
 layout_mode = 0
 
-[node name="LevelSelectOverlay" parent="UILayer/UIRoot" unique_id=337228938 instance=ExtResource("7_eb6dy")]
+[node name="TutorialTaskPanel" parent="UILayer/UIRoot" unique_id=301000201 instance=ExtResource("12_task_panel")]
+visible = false
+layout_mode = 1
+
+[node name="TutorialChapterModal" parent="UILayer/UIRoot" unique_id=337228938 instance=ExtResource("7_eb6dy")]
 layout_mode = 1
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="LevelCompletePopup" parent="UILayer/UIRoot" unique_id=1901001001 instance=ExtResource("8_popup")]
+[node name="ChapterCompletePopup" parent="UILayer/UIRoot" unique_id=1901001001 instance=ExtResource("8_popup")]
 layout_mode = 1
 
 [node name="PauseMenu" parent="UILayer/UIRoot" unique_id=2011001001 instance=ExtResource("9_pause")]
@@ -63,3 +69,6 @@ layout_mode = 1
 
 [node name="OreTunerPanel" parent="UILayer/UIRoot" unique_id=2031001001 instance=ExtResource("11_ore_tuner")]
 layout_mode = 1
+
+[node name="FunctionTooltip" parent="UILayer/UIRoot" unique_id=305000201 instance=ExtResource("13_func_tooltip")]
+layout_mode = 0

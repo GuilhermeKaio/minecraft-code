@@ -801,41 +801,40 @@ func get_chunk_telemetry() -> Dictionary:
 	}
 
 
-## Carrega o layout de uma LevelDefinition, mantendo o sandbox padrao se use_default_sandbox for true.
-func load_level(level: LevelDefinition) -> void:
-	if level == null:
+## Loads the world layout defined by a TutorialChapter, supporting static sandbox or procedural terrain.
+func load_chapter(chapter: TutorialChapter) -> void:
+	if chapter == null:
 		reset_world()
 		return
-	if level.use_procedural_terrain:
-		var level_seed: int = level.world_seed
-		if level_seed <= 0:
-			if is_procedural_world and active_terrain_config == level.terrain_config and current_seed > 0:
-				level_seed = current_seed
+	if chapter.use_procedural_terrain:
+		var chapter_seed: int = chapter.world_seed
+		if chapter_seed <= 0:
+			if is_procedural_world and active_terrain_config == chapter.terrain_config and current_seed > 0:
+				chapter_seed = current_seed
 			else:
-				level_seed = randi_range(1, 999999)
+				chapter_seed = randi_range(1, 999999)
 		var spawn_x: int = 0
-		if not level.auto_spawn_on_surface or level.spawn_pos != SPAWN_POS:
-			spawn_x = level.spawn_pos.x
-		generate_procedural_world(level.terrain_config, level_seed, spawn_x)
-		if not level.custom_blocks.is_empty():
+		if not chapter.auto_spawn_on_surface or chapter.spawn_pos != SPAWN_POS:
+			spawn_x = chapter.spawn_pos.x
+		generate_procedural_world(chapter.terrain_config, chapter_seed, spawn_x)
+		if not chapter.custom_blocks.is_empty():
 			var scfg: ChunkStreamConfig = get_chunk_stream_config()
-			for pos_key: Variant in level.custom_blocks.keys():
+			for pos_key: Variant in chapter.custom_blocks.keys():
 				if pos_key is Vector2i:
 					var cpos: Vector2i = pos_key as Vector2i
-					var btype: String = str(level.custom_blocks[pos_key])
+					var btype: String = str(chapter.custom_blocks[pos_key])
 					var cx: int = scfg.world_x_to_chunk_x(cpos.x)
 					if not _custom_level_blocks.has(cx):
 						_custom_level_blocks[cx] = {}
 					_custom_level_blocks[cx][cpos] = btype
 					if _loaded_chunks.has(cx):
 						set_block(cpos, btype, false)
-						# Keep level custom_blocks distinct from player runtime deltas
 						if _chunk_deltas.has(cx):
 							_chunk_deltas[cx].erase(cpos)
 							if _chunk_deltas[cx].is_empty():
 								_chunk_deltas.erase(cx)
-		if not level.auto_spawn_on_surface:
-			_spawn_pos = level.spawn_pos
+		if not chapter.auto_spawn_on_surface:
+			_spawn_pos = chapter.spawn_pos
 		world_changed.emit()
 		return
 
@@ -843,10 +842,10 @@ func load_level(level: LevelDefinition) -> void:
 	is_infinite_world = false
 	origin_offset_x = 0
 	_surface_heights.clear()
-	_spawn_pos = level.spawn_pos
+	_spawn_pos = chapter.spawn_pos
 	_clear_all_blocks()
 	_batch_building = true
-	if level.use_default_sandbox:
+	if chapter.use_default_sandbox:
 		_build_static_sandbox()
 	else:
 		for x in range(WORLD_WIDTH):
@@ -854,11 +853,84 @@ func load_level(level: LevelDefinition) -> void:
 		for y in range(WORLD_HEIGHT):
 			set_block(Vector2i(0, y), "bedrock", false)
 			set_block(Vector2i(WORLD_WIDTH - 1, y), "bedrock", false)
-	for pos_key: Variant in level.custom_blocks.keys():
+	for pos_key: Variant in chapter.custom_blocks.keys():
 		if pos_key is Vector2i:
-			set_block(pos_key as Vector2i, str(level.custom_blocks[pos_key]), false)
+			set_block(pos_key as Vector2i, str(chapter.custom_blocks[pos_key]), false)
 	_batch_building = false
 	_rebuild_all_multimeshes()
+	world_changed.emit()
+
+
+## Captures a lightweight snapshot of the current foreground world state for per-task checkpoints.
+func capture_snapshot() -> Dictionary:
+	if is_infinite_world:
+		return {
+			"is_infinite": true,
+			"seed": current_seed,
+			"terrain_config": active_terrain_config,
+			"spawn_pos": _spawn_pos,
+			"chunk_deltas": _chunk_deltas.duplicate(true),
+			"collected_item_keys": _collected_item_keys.duplicate(true),
+			"custom_level_blocks": _custom_level_blocks.duplicate(true),
+		}
+	return {
+		"is_infinite": false,
+		"spawn_pos": _spawn_pos,
+		"fg_blocks": _fg_blocks.duplicate(true),
+	}
+
+
+## Restores a previously captured foreground world snapshot without resetting background geometry when possible.
+func restore_snapshot(snapshot: Dictionary) -> void:
+	if snapshot.is_empty():
+		return
+	if bool(snapshot.get("is_infinite", false)):
+		var resolved_config: TerrainConfig = _resolve_terrain_config(snapshot.get("terrain_config") as TerrainConfig)
+		var resolved_seed: int = int(snapshot.get("seed", current_seed))
+		var saved_spawn: Vector2i = snapshot.get("spawn_pos", SPAWN_POS) as Vector2i
+		_active_bg_layer_count = clampi(bg_layer_count, 1, MAX_BG_LAYER_COUNT)
+		_clear_all_blocks()
+		_chunk_deltas = (snapshot.get("chunk_deltas", {}) as Dictionary).duplicate(true)
+		_collected_item_keys = (snapshot.get("collected_item_keys", {}) as Dictionary).duplicate(true)
+		_custom_level_blocks = (snapshot.get("custom_level_blocks", {}) as Dictionary).duplicate(true)
+
+		active_terrain_config = resolved_config
+		current_seed = resolved_seed
+		is_procedural_world = true
+		is_infinite_world = true
+		origin_offset_x = 0
+
+		var scfg: ChunkStreamConfig = get_chunk_stream_config()
+		_generation_id += 1
+		_stream_context = TerrainGenerator.build_thread_safe_context(
+			resolved_config,
+			resolved_seed,
+			WORLD_HEIGHT,
+			_active_bg_layer_count,
+			scfg,
+			_collected_item_keys,
+			_generation_id,
+			_block_palette
+		)
+
+		var center_chunk: int = scfg.world_x_to_chunk_x(saved_spawn.x)
+		_last_stream_center_chunk = center_chunk
+		_last_stream_focus_x = saved_spawn.x
+		_stream_window_dirty = false
+		for offset: int in range(-scfg.load_radius, scfg.load_radius + 1):
+			_ensure_chunk_loaded_sync(center_chunk + offset)
+
+		_spawn_pos = saved_spawn
+		_recompute_infinite_stats()
+		apply_cave_shading_from_config(resolved_config.get_effective_cave_config())
+		world_changed.emit()
+		chunks_changed.emit(get_chunk_telemetry())
+		return
+
+	_clear_fg_multimeshes()
+	_fg_blocks = (snapshot.get("fg_blocks", {}) as Dictionary).duplicate(true)
+	_spawn_pos = snapshot.get("spawn_pos", SPAWN_POS) as Vector2i
+	_rebuild_fg_multimeshes()
 	world_changed.emit()
 
 

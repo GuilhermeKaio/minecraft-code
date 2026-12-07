@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch04_t01_func_explore"
+title = "1. Criar Função Exploradora"
+objective_text = "Neste terreno procedural, o relevo varia! Crie uma função (func/def) que avance superando obstáculos até andar 6 blocos à direita."
+keep_previous_code = false
+starter_code = "# Crie uma funcao para avancar um passo mesmo com paredes ou degraus altos:
+func avancar_direita():
+	if move_right():
+		return
+	if inspect_right() != \"air\":
+		mine_right()
+	if not move_right():
+		place_down(\"any\")
+		move_right()
+
+# Chame avancar_direita() em um loop ate avancar 6 blocos!
+"
+hints = PackedStringArray("move_right() retorna true se conseguiu andar (incluindo subir degrau de 1 bloco) e false se havia parede mais alta.", "Quando um morro sobe 2 blocos de uma vez, quebrar apenas a base não basta: use place_down(\"any\") para subir 1 bloco e tentar move_right() novamente.", "Exemplo de código:\nfunc avancar_direita():\n\tif move_right():\n\t\treturn\n\tif inspect_right() != \"air\":\n\t\tmine_right()\n\tif not move_right():\n\t\tplace_down(\"any\")\n\t\tmove_right()\n\nfor i in range(8):\n\tavancar_direita()")
+highlighted_commands = PackedStringArray("func nome():", "def nome():", "move_right()", "place_down(\"any\")")
+complete_immediately_on_goals = true
+require_min_delta_x = true
+target_min_delta_x = 6
+required_constructs = Array[String](["func_def"])

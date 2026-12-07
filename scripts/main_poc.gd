@@ -1,11 +1,6 @@
 extends Node3D
 
-const LEVEL_RESOURCE_PATHS: Array[String] = [
-	"res://levels/level_01.tres",
-	"res://levels/level_02.tres",
-	"res://levels/level_03.tres",
-	"res://levels/level_04.tres",
-]
+const TUTORIAL_SEQUENCE_PATH: String = "res://resources/tutorial/tutorial_sequence.tres"
 const TERRAIN_PRESET_PATHS: Array[String] = [
 	"res://resources/terrain/rolling_hills.tres",
 	"res://resources/terrain/alpine_peaks.tres",
@@ -25,11 +20,9 @@ const YELLOW_ROUND_LINE_TEX: Texture2D = preload("res://assets/ui/yellow/button_
 const YELLOW_ROUND_LINE_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_line.png")
 const YELLOW_ROUND_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_depth_flat.png")
 const YELLOW_ROUND_FLAT_PRESSED_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_flat.png")
-const STAR_FILLED_TEX: Texture2D = preload("res://assets/ui/yellow/star.png")
-const STAR_EMPTY_TEX: Texture2D = preload("res://assets/ui/grey/star_outline_depth.png")
-const LEVEL_CARD_SCENE: PackedScene = preload("res://scenes/ui/level_card.tscn")
+const CHAPTER_CARD_SCENE: PackedScene = preload("res://scenes/ui/tutorial_chapter_card.tscn")
 
-@export var levels: Array[LevelDefinition] = []
+@export var tutorial_sequence: TutorialSequence
 
 var world: VoxelWorld
 var miner: MinerAgent
@@ -62,27 +55,34 @@ var _body_container: VBoxContainer
 var _toggle_btn: Button
 var _preset_select: OptionButton
 var _preset_label: Label
-var _level_select_btn: Button
-var _level_select_overlay: Control
-var _level_select_backdrop: ColorRect
-var _level_select_panel: PanelContainer
-var _level_select_title: Label
-var _level_select_subtitle: Label
-var _level_select_progress: Label
-var _level_select_close_btn: Button
-var _level_select_grid: GridContainer
-var _level_complete_popup: Control
-var _level_complete_wrapper: Control
-var _level_complete_title: Label
-var _level_complete_reward_title: Label
-var _level_complete_score: Label
-var _level_complete_stars: Array[TextureRect] = []
-var _level_complete_retry_btn: Button
-var _level_complete_next_btn: Button
-var _level_complete_tween: Tween
+var _chapters_btn: Button
+var _tutorial_panel: TutorialTaskPanel
+var _world_markers: TutorialWorldMarkers
+var _chapter_modal_overlay: Control
+var _chapter_modal_backdrop: ColorRect
+var _chapter_modal_panel: PanelContainer
+var _chapter_modal_title: Label
+var _chapter_modal_subtitle: Label
+var _chapter_modal_progress: Label
+var _chapter_modal_reset_btn: Button
+var _chapter_modal_close_btn: Button
+var _chapter_modal_grid: GridContainer
+var _reset_confirm_armed: bool = false
+var _chapter_complete_popup: Control
+var _chapter_complete_wrapper: Control
+var _chapter_complete_seal: PanelContainer
+var _chapter_complete_seal_label: Label
+var _chapter_complete_header: Label
+var _chapter_complete_title: Label
+var _chapter_complete_summary_box: PanelContainer
+var _chapter_complete_summary: Label
+var _chapter_complete_replay_btn: Button
+var _chapter_complete_next_btn: Button
+var _chapter_complete_tween: Tween
 var _pause_menu: PauseMenu
 var _options_modal: OptionsModal
-var _code_edit: CodeEdit
+var _code_edit: MiniScriptCodeEdit
+var _function_tooltip: FunctionTooltip
 var _font_minus_btn: Button
 var _font_plus_btn: Button
 var _editor_font_size: int = 14
@@ -122,13 +122,18 @@ var _executing_lines: Array[int] = [] # 0-based line indices in CodeEdit
 var _primary_executing_line: int = -1 # 0-based line index of current animated action
 var _error_line: int = -1             # 0-based line index in CodeEdit
 var _prev_inventory: Dictionary = {}
-var _levels: Array[LevelDefinition] = []
-var _current_level: LevelDefinition
+var _tutorial_sequence: TutorialSequence
+var _progress_store: TutorialProgressStore
+var _current_chapter_idx: int = 0
+var _current_task_idx: int = 0
+var _task_checkpoints: Dictionary = {}
+var _task_start_context: Dictionary = {}
+var _task_attempt_dirty: bool = false
+var _current_task_passed: bool = false
+var _completed_mid_run: bool = false
 var _terrain_presets: Array[TerrainConfig] = []
 var _active_terrain_preset_idx: int = 0
-var _run_start_inventory: Dictionary = {}
 var _level_desc_label: Label
-var _level_results: Dictionary = {} # level_id -> {"score": int, "stars": int}
 
 # Floating window drag & resize state
 const MIN_PANEL_SIZE: Vector2 = Vector2(360, 384)
@@ -297,7 +302,7 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_world_and_miner()
 	_setup_hover_cursor()
-	_setup_levels()
+	_setup_tutorial()
 	_setup_terrain_presets()
 	_setup_ui()
 	_apply_theme()
@@ -308,29 +313,27 @@ func _ready() -> void:
 	interpreter = MiniScriptInterpreter.new()
 	interpreter.output_printed.connect(_on_script_output)
 	interpreter.active_lines_changed.connect(_on_script_active_lines_changed)
+	interpreter.action_completed.connect(_on_interpreter_action_completed)
 	interpreter.runtime_error.connect(_on_script_error)
 
 	if _is_creative_mode:
-		_current_level = null
 		var initial_seed: int = _terrain_presets[0].default_seed if not _terrain_presets.is_empty() else 1337
 		_generate_creative_terrain(0, initial_seed)
-	_load_preset(0)
+		_load_preset(0)
+	else:
+		var resume_loc: Dictionary = _progress_store.get_resume_location(_tutorial_sequence)
+		_start_chapter(int(resume_loc.get("chapter_idx", 0)), int(resume_loc.get("task_idx", 0)))
 	_update_miner_info()
 
 
-func _setup_levels() -> void:
-	_levels.clear()
-	if not levels.is_empty():
-		for lvl: LevelDefinition in levels:
-			if lvl != null:
-				_levels.append(lvl)
-		return
-
-	for res_path: String in LEVEL_RESOURCE_PATHS:
-		if ResourceLoader.exists(res_path):
-			var loaded := load(res_path) as LevelDefinition
-			if loaded != null:
-				_levels.append(loaded)
+func _setup_tutorial() -> void:
+	_progress_store = TutorialProgressStore.new()
+	if tutorial_sequence != null:
+		_tutorial_sequence = tutorial_sequence
+	elif ResourceLoader.exists(TUTORIAL_SEQUENCE_PATH):
+		_tutorial_sequence = load(TUTORIAL_SEQUENCE_PATH) as TutorialSequence
+	if _tutorial_sequence == null:
+		_tutorial_sequence = TutorialSequence.new()
 
 
 func _setup_terrain_presets() -> void:
@@ -405,6 +408,12 @@ func _setup_world_and_miner() -> void:
 	miner.world = world
 	add_child(miner)
 	miner.state_changed.connect(_update_miner_info)
+
+	_world_markers = TutorialWorldMarkers.new()
+	_world_markers.name = "TutorialWorldMarkers"
+	_world_markers.world = world
+	add_child(_world_markers)
+
 	if camera:
 		camera.world = world
 		camera.follow_target = miner
@@ -423,6 +432,8 @@ func _on_world_origin_shifted(delta_x: int, _new_origin_offset_x: int) -> void:
 		camera.apply_origin_shift(delta_x)
 	if _hover_cursor:
 		_hover_cursor.position.x -= float(delta_x)
+	if _world_markers:
+		_world_markers.apply_origin_shift(delta_x)
 
 
 func _on_world_chunks_changed(telemetry: Dictionary) -> void:
@@ -461,11 +472,7 @@ func _apply_graphics_settings(allow_world_regen: bool = true) -> void:
 		if _is_creative_mode:
 			_generate_creative_terrain(_active_terrain_preset_idx, world.current_seed)
 		else:
-			world.reset_world()
-			if miner != null:
-				miner.reset_state(world.get_spawn_pos())
-			if camera != null:
-				camera.center_on(world.get_spawn_pos(), true)
+			_start_chapter(_current_chapter_idx, 0)
 	elif radius_changed and world.is_infinite_world:
 		world.refresh_streaming_window()
 
@@ -502,12 +509,12 @@ func _setup_ui() -> void:
 
 	_preset_select = header_row.get_node("PresetSelect") as OptionButton
 	_preset_select.add_theme_icon_override("arrow", ImageTexture.new())
-	_preset_select.item_selected.connect(_load_preset)
+	_preset_select.item_selected.connect(_on_preset_selected)
 	_attach_tactile_feedback(_preset_select)
 
-	_level_select_btn = header_row.get_node("LevelSelectButton") as Button
-	_level_select_btn.pressed.connect(_open_level_select)
-	_attach_tactile_feedback(_level_select_btn)
+	_chapters_btn = header_row.get_node("LevelSelectButton") as Button
+	_chapters_btn.pressed.connect(_open_chapter_modal)
+	_attach_tactile_feedback(_chapters_btn)
 
 	_toggle_btn = header_row.get_node("ToggleButton") as Button
 	_toggle_btn.pressed.connect(_on_toggle_collapse)
@@ -517,9 +524,11 @@ func _setup_ui() -> void:
 
 	_level_desc_label = _body_container.get_node("LevelDescLabel") as Label
 
-	_code_edit = _body_container.get_node("CodeEditContainer/CodeEdit") as CodeEdit
+	_code_edit = _body_container.get_node("CodeEditContainer/CodeEdit") as MiniScriptCodeEdit
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_code_edit.add_theme_font_size_override("font_size", _editor_font_size)
+	_code_edit.doc_symbol_hovered.connect(_on_code_symbol_hovered)
+	_code_edit.doc_symbol_hover_ended.connect(_on_code_symbol_hover_ended)
 	_code_edit.text_changed.connect(func() -> void:
 		if _has_error_state or _error_line != -1:
 			_has_error_state = false
@@ -631,24 +640,39 @@ func _setup_ui() -> void:
 	_tooltip_name = _hover_tooltip.get_node("HBoxContainer/BlockName") as Label
 	_tooltip_coords = _hover_tooltip.get_node("HBoxContainer/CoordsLabel") as Label
 
-	# 5. Level Selection Modal (instanced from res://scenes/ui/level_select_modal.tscn)
-	_level_select_overlay = _ui_root.get_node("LevelSelectOverlay") as Control
-	_level_select_backdrop = _level_select_overlay.get_node("Backdrop") as ColorRect
-	_level_select_backdrop.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_close_level_select()
-	)
-	_level_select_panel = _level_select_overlay.get_node("CenterContainer/ModalPanel") as PanelContainer
-	_level_select_title = _level_select_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleLabel") as Label
-	_level_select_subtitle = _level_select_panel.get_node("ModalVBox/HeaderRow/TitleVBox/SubtitleLabel") as Label
-	_level_select_progress = _level_select_panel.get_node("ModalVBox/HeaderRow/ProgressLabel") as Label
-	_level_select_close_btn = _level_select_panel.get_node("ModalVBox/HeaderRow/CloseButton") as Button
-	_level_select_close_btn.pressed.connect(_close_level_select)
-	_attach_tactile_feedback(_level_select_close_btn)
-	_level_select_grid = _level_select_panel.get_node("ModalVBox/ScrollContainer/LevelGrid") as GridContainer
+	# 5. Tutorial Task Panel (top-right in Tutorial mode)
+	_tutorial_panel = _ui_root.get_node_or_null("TutorialTaskPanel") as TutorialTaskPanel
+	if _tutorial_panel:
+		_tutorial_panel.next_task_requested.connect(_on_next_task_requested)
+		_tutorial_panel.reset_task_requested.connect(_on_reset_task_requested)
+		_tutorial_panel.restore_code_requested.connect(_on_restore_code_requested)
+		_tutorial_panel.chapters_requested.connect(_open_chapter_modal)
+		_tutorial_panel.symbol_hovered.connect(_on_code_symbol_hovered)
+		_tutorial_panel.symbol_hover_ended.connect(_on_code_symbol_hover_ended)
 
-	# 6. Level Complete Popup (instanced from res://scenes/ui/level_complete_popup.tscn)
-	_setup_level_complete_popup()
+	_function_tooltip = _ui_root.get_node_or_null("FunctionTooltip") as FunctionTooltip
+
+	# 6. Tutorial Chapter Selection Modal (instanced from res://scenes/ui/tutorial_chapter_modal.tscn)
+	_chapter_modal_overlay = _ui_root.get_node("TutorialChapterModal") as Control
+	_chapter_modal_backdrop = _chapter_modal_overlay.get_node("Backdrop") as ColorRect
+	_chapter_modal_backdrop.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_chapter_modal()
+	)
+	_chapter_modal_panel = _chapter_modal_overlay.get_node("CenterContainer/ModalPanel") as PanelContainer
+	_chapter_modal_title = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleLabel") as Label
+	_chapter_modal_subtitle = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/SubtitleLabel") as Label
+	_chapter_modal_progress = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ProgressLabel") as Label
+	_chapter_modal_reset_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ResetProgressButton") as Button
+	_chapter_modal_reset_btn.pressed.connect(_on_reset_progress_pressed)
+	_attach_tactile_feedback(_chapter_modal_reset_btn)
+	_chapter_modal_close_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/CloseButton") as Button
+	_chapter_modal_close_btn.pressed.connect(_close_chapter_modal)
+	_attach_tactile_feedback(_chapter_modal_close_btn)
+	_chapter_modal_grid = _chapter_modal_panel.get_node("ModalVBox/ScrollContainer/ChapterGrid") as GridContainer
+
+	# 7. Chapter Complete Popup (instanced from res://scenes/ui/chapter_complete_popup.tscn)
+	_setup_chapter_complete_popup()
 
 	# 7. Pause Menu & Options Modal
 	_pause_menu = _ui_root.get_node_or_null("PauseMenu") as PauseMenu
@@ -683,8 +707,12 @@ func _configure_mode_ui() -> void:
 	if _is_creative_mode:
 		if _sandbox_panel:
 			_sandbox_panel.visible = true
-		if _level_select_btn:
-			_level_select_btn.visible = false
+		if _tutorial_panel:
+			_tutorial_panel.visible = false
+		if _chapters_btn:
+			_chapters_btn.visible = false
+		if _level_desc_label:
+			_level_desc_label.visible = true
 		if _preset_label:
 			_preset_label.text = "EXEMPLO"
 		_preset_select.add_item("Livre (em branco)")
@@ -692,17 +720,22 @@ func _configure_mode_ui() -> void:
 			_preset_select.add_item(String(preset.get("title", "Exemplo")))
 		if _pause_menu:
 			_pause_menu.set_restart_button_text("Reiniciar mundo")
+		if _world_markers:
+			_world_markers.clear_markers()
 	else:
 		if _sandbox_panel:
 			_sandbox_panel.visible = false
-		if _level_select_btn:
-			_level_select_btn.visible = true
+		if _tutorial_panel:
+			_tutorial_panel.visible = true
+		if _chapters_btn:
+			_chapters_btn.visible = true
+			_chapters_btn.text = "TRILHA"
+		if _level_desc_label:
+			_level_desc_label.visible = false
 		if _preset_label:
-			_preset_label.text = "FASE"
-		for lvl: LevelDefinition in _levels:
-			_preset_select.add_item(lvl.title)
+			_preset_label.text = "ETAPA"
 		if _pause_menu:
-			_pause_menu.set_restart_button_text("Reiniciar fase")
+			_pause_menu.set_restart_button_text("Reiniciar capítulo")
 
 
 func _on_return_to_menu_pressed() -> void:
@@ -826,6 +859,10 @@ func _apply_theme() -> void:
 		_tooltip_name.add_theme_color_override("font_color", p["text_primary"])
 	if _tooltip_coords:
 		_tooltip_coords.add_theme_color_override("font_color", p["text_secondary"])
+	if _function_tooltip:
+		var ft_panel_box := _make_kenney_panel_box(14, 12, 16)
+		var ft_example_box := _make_box(p["surface_bg"], p["border"], 1, 6, 10, 6)
+		_function_tooltip.apply_theme_styles(p, ft_panel_box, ft_example_box, _font_mono, _font_label)
 
 	_pos_badge.add_theme_color_override("font_color", p["accent"])
 	_hint_label.add_theme_color_override("font_color", p["text_secondary"])
@@ -835,8 +872,12 @@ func _apply_theme() -> void:
 
 	_style_button(_toggle_btn, false, false)
 	_style_button(_preset_select, false, false)
-	if _level_select_btn:
-		_style_button(_level_select_btn, false, false)
+	if _chapters_btn:
+		_style_button(_chapters_btn, false, false)
+	if _tutorial_panel:
+		var tpanel_box := _make_kenney_panel_box(16, 14, 18)
+		var tcard_box := _make_tex_box(GREY_LINE_TEX, 10, 8, 8, false, Color.WHITE)
+		_tutorial_panel.apply_theme_styles(p, tpanel_box, Callable(self, "_style_button"), tcard_box)
 	for font_btn: Button in [_font_minus_btn, _font_plus_btn]:
 		if font_btn:
 			_style_button(font_btn, false, false)
@@ -890,234 +931,246 @@ func _apply_theme() -> void:
 	_apply_code_edit_styles()
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_apply_status_box_style()
-	_style_level_select_ui()
+	_style_chapter_modal_ui()
 	_update_miner_info()
 
 
-func _open_level_select() -> void:
-	if _level_select_overlay == null:
+func _open_chapter_modal() -> void:
+	if _chapter_modal_overlay == null:
 		return
-	_rebuild_level_select_cards()
-	_style_level_select_ui()
-	_level_select_overlay.visible = true
+	_on_code_symbol_hover_ended()
+	_reset_confirm_armed = false
+	if _chapter_modal_reset_btn:
+		_chapter_modal_reset_btn.text = "RESETAR PROGRESSO"
+	_rebuild_chapter_modal_cards()
+	_style_chapter_modal_ui()
+	_chapter_modal_overlay.visible = true
 
 
-func _close_level_select() -> void:
-	if _level_select_overlay:
-		_level_select_overlay.visible = false
+func _close_chapter_modal() -> void:
+	_reset_confirm_armed = false
+	if _chapter_modal_overlay:
+		_chapter_modal_overlay.visible = false
 
 
-func _setup_level_complete_popup() -> void:
-	_level_complete_popup = _ui_root.get_node_or_null("LevelCompletePopup") as Control
-	if _level_complete_popup == null:
+func _on_reset_progress_pressed() -> void:
+	if not _reset_confirm_armed:
+		_reset_confirm_armed = true
+		if _chapter_modal_reset_btn:
+			_chapter_modal_reset_btn.text = "CONFIRMAR RESET?"
+			_style_button(_chapter_modal_reset_btn, false, true)
 		return
-	var backdrop := _level_complete_popup.get_node("Backdrop") as ColorRect
+	_reset_confirm_armed = false
+	if _progress_store:
+		_progress_store.reset_progress()
+	if _chapter_modal_reset_btn:
+		_chapter_modal_reset_btn.text = "RESETAR PROGRESSO"
+		_style_button(_chapter_modal_reset_btn, false, false)
+	_start_chapter(0, 0)
+	_rebuild_chapter_modal_cards()
+	_style_chapter_modal_ui()
+
+
+func _setup_chapter_complete_popup() -> void:
+	_chapter_complete_popup = _ui_root.get_node_or_null("ChapterCompletePopup") as Control
+	if _chapter_complete_popup == null:
+		return
+	var backdrop := _chapter_complete_popup.get_node("Backdrop") as ColorRect
 	backdrop.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_close_level_complete_popup()
+			_close_chapter_complete_popup()
 	)
-	_level_complete_wrapper = _level_complete_popup.get_node("CenterContainer/PopupWrapper") as Control
-	var card := _level_complete_wrapper.get_node("CardPanel") as PanelContainer
-	card.add_theme_stylebox_override("panel", _make_kenney_panel_box(20, 20, 24))
+	_chapter_complete_wrapper = _chapter_complete_popup.get_node("CenterContainer/PopupWrapper") as Control
+	var card := _chapter_complete_wrapper.get_node("CardPanel") as PanelContainer
+	card.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 22, 26))
 
-	_level_complete_title = card.get_node("CardVBox/LevelLabel") as Label
-	var reward_box := card.get_node("CardVBox/RewardBox") as PanelContainer
-	reward_box.add_theme_stylebox_override("panel", _make_tex_box(YELLOW_LINE_TEX, 16, 12, 12, false, Color.WHITE))
-	_level_complete_reward_title = reward_box.get_node("RewardVBox/RewardTitle") as Label
-	_level_complete_score = reward_box.get_node("RewardVBox/ScoreLabel") as Label
+	_chapter_complete_seal = card.get_node("CardVBox/SealCenter/SealBadge") as PanelContainer
+	_chapter_complete_seal_label = _chapter_complete_seal.get_node("SealLabel") as Label
+	_chapter_complete_header = card.get_node("CardVBox/HeaderLabel") as Label
+	_chapter_complete_title = card.get_node("CardVBox/ChapterTitleLabel") as Label
+	_chapter_complete_summary_box = card.get_node("CardVBox/SummaryBox") as PanelContainer
+	_chapter_complete_summary = _chapter_complete_summary_box.get_node("SummaryLabel") as Label
 
 	var p: Dictionary = _get_palette()
-	_level_complete_title.add_theme_color_override("font_color", p["text_primary"])
-	_level_complete_reward_title.add_theme_color_override("font_color", p["text_secondary"])
-	_level_complete_score.add_theme_color_override("font_color", p["text_primary"])
+	_chapter_complete_seal.add_theme_stylebox_override("panel", _make_tex_box(GREEN_BTN_TEX, 8, 6, 10, true, Color.WHITE))
+	_chapter_complete_seal_label.add_theme_color_override("font_color", Color.WHITE)
+	_chapter_complete_header.add_theme_color_override("font_color", p["text_primary"])
+	_chapter_complete_title.add_theme_color_override("font_color", p["accent"])
+	_chapter_complete_summary_box.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 16, 12, 12, false, Color.WHITE))
+	_chapter_complete_summary.add_theme_color_override("font_color", p["text_secondary"])
 
-	_level_complete_stars.clear()
-	for i in range(1, 4):
-		_level_complete_stars.append(_level_complete_wrapper.get_node("StarsRow/Star%d" % i) as TextureRect)
-
-	_level_complete_retry_btn = _level_complete_wrapper.get_node("ButtonsRow/RetryButton") as Button
-	_style_round_button(_level_complete_retry_btn, YELLOW_ROUND_LINE_TEX, YELLOW_ROUND_LINE_FLAT_TEX, Color("#2A2A2A"))
-	_level_complete_retry_btn.pressed.connect(func() -> void:
-		_close_level_complete_popup()
-		_on_reset_pressed()
+	_chapter_complete_replay_btn = card.get_node("CardVBox/ButtonsRow/ReplayButton") as Button
+	_style_button(_chapter_complete_replay_btn, false, false)
+	_chapter_complete_replay_btn.pressed.connect(func() -> void:
+		_close_chapter_complete_popup()
+		_start_chapter(_current_chapter_idx, 0)
 	)
-	_attach_tactile_feedback(_level_complete_retry_btn)
+	_attach_tactile_feedback(_chapter_complete_replay_btn)
 
-	_level_complete_next_btn = _level_complete_wrapper.get_node("ButtonsRow/NextButton") as Button
-	_style_round_button(_level_complete_next_btn, YELLOW_ROUND_FLAT_TEX, YELLOW_ROUND_FLAT_PRESSED_TEX, Color("#2A2A2A"))
-	_level_complete_next_btn.pressed.connect(_on_level_complete_next_pressed)
-	_attach_tactile_feedback(_level_complete_next_btn)
-
-
-func _style_round_button(btn: Button, normal_tex: Texture2D, pressed_tex: Texture2D, font_col: Color) -> void:
-	var make_round_box := func(tex: Texture2D, pad_top: int, pad_bottom: int, tint: Color) -> StyleBoxTexture:
-		var sb := StyleBoxTexture.new()
-		sb.texture = tex
-		sb.content_margin_left = 8.0
-		sb.content_margin_right = 8.0
-		sb.content_margin_top = float(pad_top)
-		sb.content_margin_bottom = float(pad_bottom)
-		sb.modulate_color = tint
-		return sb
-
-	btn.add_theme_stylebox_override("normal", make_round_box.call(normal_tex, 8, 10, Color.WHITE))
-	btn.add_theme_stylebox_override("hover", make_round_box.call(normal_tex, 8, 10, Color(1.05, 1.05, 1.05, 1.0)))
-	btn.add_theme_stylebox_override("pressed", make_round_box.call(pressed_tex, 10, 8, Color(0.94, 0.94, 0.94, 1.0)))
-	btn.add_theme_stylebox_override("focus", make_round_box.call(normal_tex, 8, 10, Color.WHITE))
-	btn.add_theme_stylebox_override("disabled", make_round_box.call(pressed_tex, 10, 8, Color(0.70, 0.70, 0.70, 0.75)))
-	btn.add_theme_color_override("font_color", font_col)
-	btn.add_theme_color_override("font_hover_color", font_col)
-	btn.add_theme_color_override("font_pressed_color", font_col)
-	btn.add_theme_color_override("font_focus_color", font_col)
-	btn.add_theme_color_override("font_disabled_color", Color(font_col.r, font_col.g, font_col.b, 0.5))
+	_chapter_complete_next_btn = card.get_node("CardVBox/ButtonsRow/NextChapterButton") as Button
+	_style_button(_chapter_complete_next_btn, true, false)
+	_chapter_complete_next_btn.pressed.connect(_on_chapter_complete_next_pressed)
+	_attach_tactile_feedback(_chapter_complete_next_btn)
 
 
-func _show_level_complete_popup(stars: int, score: int, passed: bool = true) -> void:
-	if _level_complete_popup == null:
+func _show_chapter_complete_popup(chapter: TutorialChapter, chapter_idx: int) -> void:
+	if _chapter_complete_popup == null or chapter == null:
 		return
-	if _level_complete_tween and _level_complete_tween.is_valid():
-		_level_complete_tween.kill()
+	_on_code_symbol_hover_ended()
+	if _chapter_complete_tween and _chapter_complete_tween.is_valid():
+		_chapter_complete_tween.kill()
 
-	var lvl_idx: int = _levels.find(_current_level)
-	_level_complete_title.text = "FASE %02d" % (lvl_idx + 1) if lvl_idx >= 0 else (_current_level.title if _current_level else "FASE")
-	_level_complete_reward_title.text = "Sua nota"
-	_level_complete_score.text = "%d PTS" % score
-	_level_complete_score.modulate.a = 0.0
-	_level_complete_score.scale = Vector2(0.65, 0.65)
-	if _level_complete_next_btn:
-		_level_complete_next_btn.disabled = not passed
-		_level_complete_next_btn.modulate.a = 1.0 if passed else 0.65
-
-	for i in range(_level_complete_stars.size()):
-		var star: TextureRect = _level_complete_stars[i]
-		star.texture = STAR_FILLED_TEX if i < stars else STAR_EMPTY_TEX
-		var base_col: Color = Color.WHITE if i < stars else Color(0.45, 0.48, 0.54, 1.0)
-		star.modulate = Color(base_col.r, base_col.g, base_col.b, 0.0)
-		star.pivot_offset = star.size * 0.5
-		star.scale = Vector2.ZERO
-
-	_level_complete_popup.visible = true
-	_level_complete_wrapper.pivot_offset = _level_complete_wrapper.custom_minimum_size * 0.5
-	_level_complete_wrapper.scale = Vector2(0.86, 0.86)
-	_level_complete_score.pivot_offset = _level_complete_score.size * 0.5
-
-	_level_complete_tween = _level_complete_wrapper.create_tween()
-	_level_complete_tween.tween_property(_level_complete_wrapper, "scale", Vector2(1.03, 0.98), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_level_complete_tween.tween_property(_level_complete_wrapper, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-	for i in range(_level_complete_stars.size()):
-		var star: TextureRect = _level_complete_stars[i]
-		_level_complete_tween.tween_interval(0.05)
-		_level_complete_tween.tween_property(star, "modulate:a", 1.0, 0.05)
-		if i < stars:
-			_level_complete_tween.parallel().tween_property(star, "scale", Vector2(1.30, 0.76), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			_level_complete_tween.tween_property(star, "scale", Vector2(0.86, 1.18), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_level_complete_tween.tween_property(star, "scale", Vector2(1.06, 0.96), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-			_level_complete_tween.tween_property(star, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		else:
-			_level_complete_tween.parallel().tween_property(star, "scale", Vector2(1.10, 0.92), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			_level_complete_tween.tween_property(star, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-	_level_complete_tween.tween_interval(0.06)
-	_level_complete_tween.tween_property(_level_complete_score, "modulate:a", 1.0, 0.08)
-	_level_complete_tween.parallel().tween_property(_level_complete_score, "scale", Vector2(1.18, 0.86), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_level_complete_tween.tween_property(_level_complete_score, "scale", Vector2(0.95, 1.06), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_level_complete_tween.tween_property(_level_complete_score, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
-func _close_level_complete_popup() -> void:
-	if _level_complete_tween and _level_complete_tween.is_valid():
-		_level_complete_tween.kill()
-	if _level_complete_popup:
-		_level_complete_popup.visible = false
-
-
-func _on_level_complete_next_pressed() -> void:
-	_close_level_complete_popup()
-	var idx: int = _levels.find(_current_level)
-	if idx >= 0 and idx + 1 < _levels.size():
-		_load_preset(idx + 1)
+	var has_next_chapter: bool = (chapter_idx + 1 < _tutorial_sequence.get_chapter_count())
+	_chapter_complete_header.text = "CAPÍTULO CONCLUÍDO!" if has_next_chapter else "TUTORIAL CONCLUÍDO!"
+	_chapter_complete_title.text = chapter.title
+	if has_next_chapter:
+		_chapter_complete_summary.text = "Todas as %d tarefas deste capítulo foram concluídas. O próximo capítulo foi desbloqueado!" % chapter.get_task_count()
+		_chapter_complete_next_btn.text = "PRÓXIMO CAPÍTULO →"
 	else:
-		_open_level_select()
+		_chapter_complete_summary.text = "Parabéns! Você concluiu todas as %d etapas da Trilha MineCode e está pronto para explorar livremente!" % _tutorial_sequence.get_total_task_count()
+		_chapter_complete_next_btn.text = "VER TRILHA"
+
+	_chapter_complete_popup.visible = true
+	_chapter_complete_wrapper.pivot_offset = _chapter_complete_wrapper.custom_minimum_size * 0.5
+	_chapter_complete_wrapper.scale = Vector2(0.86, 0.86)
+	_chapter_complete_tween = _chapter_complete_wrapper.create_tween()
+	_chapter_complete_tween.tween_property(_chapter_complete_wrapper, "scale", Vector2(1.03, 0.98), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_chapter_complete_tween.tween_property(_chapter_complete_wrapper, "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _style_level_select_ui() -> void:
-	if _level_select_overlay == null:
+func _close_chapter_complete_popup() -> void:
+	if _chapter_complete_tween and _chapter_complete_tween.is_valid():
+		_chapter_complete_tween.kill()
+	if _chapter_complete_popup:
+		_chapter_complete_popup.visible = false
+
+
+func _on_chapter_complete_next_pressed() -> void:
+	_close_chapter_complete_popup()
+	if _current_chapter_idx + 1 < _tutorial_sequence.get_chapter_count():
+		_start_chapter(_current_chapter_idx + 1, 0)
+	else:
+		_open_chapter_modal()
+
+
+func _style_chapter_modal_ui() -> void:
+	if _chapter_modal_overlay == null:
 		return
 	var p: Dictionary = _get_palette()
-	_level_select_backdrop.color = Color(0.0, 0.0, 0.0, 0.68) if _is_dark_mode else Color(0.08, 0.10, 0.10, 0.48)
-	_level_select_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 24, 28))
-	_level_select_title.add_theme_color_override("font_color", p["text_primary"])
-	_level_select_subtitle.add_theme_color_override("font_color", p["text_secondary"])
-	_level_select_progress.add_theme_color_override("font_color", p["accent"])
-	_style_button(_level_select_close_btn, false, false)
-	if _level_select_overlay.visible:
-		_rebuild_level_select_cards()
+	_chapter_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.68) if _is_dark_mode else Color(0.08, 0.10, 0.10, 0.48)
+	_chapter_modal_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 24, 28))
+	_chapter_modal_title.add_theme_color_override("font_color", p["text_primary"])
+	_chapter_modal_subtitle.add_theme_color_override("font_color", p["text_secondary"])
+	_chapter_modal_progress.add_theme_color_override("font_color", p["accent"])
+	_style_button(_chapter_modal_reset_btn, false, _reset_confirm_armed)
+	_style_button(_chapter_modal_close_btn, false, false)
+	if _chapter_modal_overlay.visible:
+		_rebuild_chapter_modal_cards()
 
 
-func _rebuild_level_select_cards() -> void:
-	if _level_select_grid == null:
+func _rebuild_chapter_modal_cards() -> void:
+	if _chapter_modal_grid == null or _tutorial_sequence == null:
 		return
-	for child: Node in _level_select_grid.get_children():
+	for child: Node in _chapter_modal_grid.get_children():
 		child.queue_free()
 
 	var p: Dictionary = _get_palette()
-	var completed_count: int = 0
-	var total_stars: int = 0
-	var max_stars: int = _levels.size() * 3
+	var total_tasks: int = _tutorial_sequence.get_total_task_count()
+	var total_done: int = _progress_store.get_total_completed_tasks(_tutorial_sequence) if _progress_store else 0
 
-	for i in range(_levels.size()):
-		var lvl: LevelDefinition = _levels[i]
-		var res_info: Dictionary = _level_results.get(lvl.level_id, {})
-		var best_stars: int = int(res_info.get("stars", 0))
-		var best_score: int = int(res_info.get("score", -1))
-		if best_score >= 0:
-			completed_count += 1
-			total_stars += best_stars
+	for i in range(_tutorial_sequence.get_chapter_count()):
+		var ch: TutorialChapter = _tutorial_sequence.get_chapter(i)
+		if ch == null:
+			continue
+		var unlocked: bool = _progress_store.is_chapter_unlocked(_tutorial_sequence, i) if _progress_store else (i == 0)
+		var ch_done: bool = _progress_store.is_chapter_completed(ch.chapter_id) if _progress_store else false
+		var done_in_ch: int = _progress_store.get_completed_task_count(ch) if _progress_store else 0
+		var is_current: bool = (i == _current_chapter_idx)
 
-		var is_current: bool = (_current_level == lvl)
-		var card := LEVEL_CARD_SCENE.instantiate() as PanelContainer
-		var card_tint: Color = Color(0.93, 0.98, 0.95, 1.0) if is_current else Color.WHITE
+		var card := CHAPTER_CARD_SCENE.instantiate() as PanelContainer
+		var card_tint: Color = Color(0.93, 0.98, 0.95, 1.0) if is_current else (Color.WHITE if unlocked else Color(0.92, 0.92, 0.93, 0.85))
 		card.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 16, 16, 16, false, card_tint))
-		_level_select_grid.add_child(card)
+		_chapter_modal_grid.add_child(card)
 
 		var idx_lbl := card.get_node("VBoxContainer/TopRow/IndexLabel") as Label
-		idx_lbl.text = "FASE %02d" % (i + 1)
+		idx_lbl.text = "CAPÍTULO %02d" % (i + 1)
 		idx_lbl.add_theme_color_override("font_color", p["accent"] if is_current else p["text_secondary"])
 
-		var score_lbl := card.get_node("VBoxContainer/TopRow/ScoreLabel") as Label
-		if best_score >= 0:
-			score_lbl.text = "%s %d/100" % ["★".repeat(best_stars) + "☆".repeat(3 - best_stars), best_score]
-			score_lbl.add_theme_color_override("font_color", p["warning"] if best_stars < 3 else p["accent"])
+		var status_lbl := card.get_node("VBoxContainer/TopRow/StatusLabel") as Label
+		if ch_done:
+			status_lbl.text = "CONCLUÍDO ✓"
+			status_lbl.add_theme_color_override("font_color", p["accent"])
+		elif unlocked:
+			status_lbl.text = "%d / %d TAREFAS" % [done_in_ch, ch.get_task_count()]
+			status_lbl.add_theme_color_override("font_color", p["warning"])
 		else:
-			score_lbl.text = "☆☆☆ PENDENTE"
-			score_lbl.add_theme_color_override("font_color", p["text_secondary"])
+			status_lbl.text = "BLOQUEADO"
+			status_lbl.add_theme_color_override("font_color", p["text_secondary"])
 
 		var title_lbl := card.get_node("VBoxContainer/TitleLabel") as Label
-		title_lbl.text = lvl.title
-		title_lbl.add_theme_color_override("font_color", p["text_primary"])
+		title_lbl.text = ch.title
+		title_lbl.add_theme_color_override("font_color", p["text_primary"] if unlocked else p["text_secondary"])
 
-		var desc_lbl := card.get_node("VBoxContainer/DescLabel") as Label
-		desc_lbl.text = lvl.description
-		desc_lbl.add_theme_color_override("font_color", p["text_secondary"])
+		var summary_lbl := card.get_node("VBoxContainer/SummaryLabel") as Label
+		summary_lbl.text = ch.summary
+		summary_lbl.add_theme_color_override("font_color", p["text_secondary"])
 
-		var meta_lbl := card.get_node("VBoxContainer/MetaLabel") as Label
-		var constructs_txt: String = ", ".join(lvl.required_constructs) if not lvl.required_constructs.is_empty() else "livre"
-		meta_lbl.text = "Meta: <= %d ações  •  Estruturas: %s" % [lvl.par_actions, constructs_txt]
-		meta_lbl.add_theme_color_override("font_color", p["text_secondary"])
+		var tasks_vbox := card.get_node("VBoxContainer/TasksListVBox") as VBoxContainer
+		for t_idx in range(ch.get_task_count()):
+			var t: TutorialTask = ch.get_task(t_idx)
+			if t == null:
+				continue
+			var t_done: bool = _progress_store.is_task_completed(t.task_id) if _progress_store else false
+			var t_unlocked: bool = unlocked and (_progress_store.is_task_unlocked(ch, t_idx) if _progress_store else (t_idx == 0))
+			var t_active: bool = is_current and (t_idx == _current_task_idx)
+
+			var task_btn := Button.new()
+			task_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			task_btn.add_theme_font_size_override("font_size", 11)
+			var prefix: String = "✓ " if t_done else ("▶ " if t_unlocked else "🔒 ")
+			task_btn.text = prefix + t.title
+			task_btn.disabled = not t_unlocked
+			_style_button(task_btn, t_active, false)
+			var cap_idx: int = i
+			var task_target_idx: int = t_idx
+			task_btn.pressed.connect(func() -> void:
+				_close_chapter_modal()
+				if cap_idx == _current_chapter_idx and _task_checkpoints.has(task_target_idx):
+					_restore_task_checkpoint(task_target_idx)
+					_activate_task(task_target_idx, false)
+				else:
+					_start_chapter(cap_idx, task_target_idx)
+			)
+			tasks_vbox.add_child(task_btn)
 
 		var play_btn := card.get_node("VBoxContainer/PlayButton") as Button
-		play_btn.text = "SELECIONADA • REINICIAR" if is_current else "JOGAR FASE"
-		_style_button(play_btn, not is_current, false)
-		var level_idx: int = i
+		play_btn.disabled = not unlocked
+		if not unlocked:
+			play_btn.text = "CONCLUA O CAPÍTULO ANTERIOR"
+		elif is_current:
+			play_btn.text = "CONTINUAR (ETAPA %d/%d)" % [_current_task_idx + 1, ch.get_task_count()]
+		elif ch_done:
+			play_btn.text = "REVISITAR CAPÍTULO"
+		else:
+			play_btn.text = "JOGAR CAPÍTULO"
+		_style_button(play_btn, unlocked and not is_current, false)
+		var ch_target_idx: int = i
 		play_btn.pressed.connect(func() -> void:
-			_load_preset(level_idx)
-			_close_level_select()
+			_close_chapter_modal()
+			if ch_target_idx == _current_chapter_idx:
+				return
+			var target_task: int = 0
+			for ti in range(ch.get_task_count()):
+				var tt: TutorialTask = ch.get_task(ti)
+				if tt != null and not (_progress_store and _progress_store.is_task_completed(tt.task_id)):
+					target_task = ti
+					break
+			_start_chapter(ch_target_idx, target_task)
 		)
 		_attach_tactile_feedback(play_btn)
 
-	if _level_select_progress:
-		_level_select_progress.text = "%d / %d CONCLUÍDAS  •  ★ %d / %d" % [completed_count, _levels.size(), total_stars, max_stars]
+	if _chapter_modal_progress:
+		_chapter_modal_progress.text = "%d / %d TAREFAS CONCLUÍDAS" % [total_done, total_tasks]
 
 
 func _apply_code_edit_styles() -> void:
@@ -1134,6 +1187,21 @@ func _apply_code_edit_styles() -> void:
 	_code_edit.add_theme_color_override("caret_color", p["accent"])
 	_code_edit.add_theme_color_override("executing_line_color", p["accent"])
 	_code_edit.add_theme_color_override("selection_color", Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.25))
+
+	# Native Godot CodeEdit completion popup theme overrides
+	_code_edit.add_theme_color_override("completion_background_color", p["card_bg"])
+	_code_edit.add_theme_color_override("completion_selected_color", Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.22))
+	_code_edit.add_theme_color_override("completion_existing_color", Color(p["accent"].r, p["accent"].g, p["accent"].b, 0.14))
+	_code_edit.add_theme_color_override("completion_scroll_color", p["border_strong"])
+	_code_edit.add_theme_color_override("completion_scroll_hovered_color", p["accent"])
+	_code_edit.add_theme_color_override("completion_font_color", p["text_primary"])
+	_code_edit.add_theme_color_override("completion_outline_color", p["border_strong"])
+	_code_edit.add_theme_constant_override("completion_lines", 8)
+	_code_edit.add_theme_constant_override("completion_max_width", 52)
+	if _is_dark_mode:
+		_code_edit.set_completion_palette(Color("#F5B841"), Color("#FF7B72"), Color("#56B6C2"))
+	else:
+		_code_edit.set_completion_palette(Color("#953800"), Color("#CF222E"), Color("#0550AE"))
 	_refresh_line_highlights()
 
 
@@ -1145,20 +1213,24 @@ func _apply_status_box_style() -> void:
 
 func _create_syntax_highlighter() -> CodeHighlighter:
 	var hl := CodeHighlighter.new()
+	var catalog: MiniScriptApiCatalog = MiniScriptApiCatalog.get_default()
+	var kw_list: PackedStringArray = catalog.get_keyword_names() if catalog != null else PackedStringArray(["if", "elif", "else", "for", "in", "while", "func", "def", "return", "break", "continue", "pass", "var", "and", "or", "not", "true", "false"])
+	var fn_list: PackedStringArray = catalog.get_function_names() if catalog != null else PackedStringArray([
+		"move_left", "move_right", "jump",
+		"mine_left", "mine_right", "mine_up", "mine_down",
+		"place_left", "place_right", "place_up", "place_down",
+		"inspect_left", "inspect_right", "inspect_up", "inspect_down",
+		"get_pos", "get_inventory", "print", "range", "len", "str", "int", "abs"
+	])
+
 	if _is_dark_mode:
 		hl.number_color = Color("#6FCF97")
 		hl.symbol_color = Color("#EEEEEE")
 		hl.function_color = Color("#56B6C2")
 		hl.member_variable_color = Color("#B8C4C0")
-		for kw: String in ["if", "elif", "else", "for", "in", "while", "func", "def", "return", "break", "continue", "pass", "var", "and", "or", "not", "true", "false"]:
+		for kw: String in kw_list:
 			hl.add_keyword_color(kw, Color("#FF7B72"))
-		for api_fn: String in [
-			"move_left", "move_right", "jump",
-			"mine_left", "mine_right", "mine_up", "mine_down",
-			"place_left", "place_right", "place_up", "place_down",
-			"inspect_left", "inspect_right", "inspect_up", "inspect_down",
-			"get_pos", "get_inventory", "print", "range"
-		]:
+		for api_fn: String in fn_list:
 			hl.add_keyword_color(api_fn, Color("#F5B841"))
 		hl.add_color_region("#", "", Color("#7D8985"), true)
 		hl.add_color_region("\"", "\"", Color("#A5D6FF"), false)
@@ -1168,15 +1240,9 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 		hl.symbol_color = Color("#1A1A1A")
 		hl.function_color = Color("#0550AE")
 		hl.member_variable_color = Color("#2E403B")
-		for kw: String in ["if", "elif", "else", "for", "in", "while", "func", "def", "return", "break", "continue", "pass", "var", "and", "or", "not", "true", "false"]:
+		for kw: String in kw_list:
 			hl.add_keyword_color(kw, Color("#CF222E"))
-		for api_fn: String in [
-			"move_left", "move_right", "jump",
-			"mine_left", "mine_right", "mine_up", "mine_down",
-			"place_left", "place_right", "place_up", "place_down",
-			"inspect_left", "inspect_right", "inspect_up", "inspect_down",
-			"get_pos", "get_inventory", "print", "range"
-		]:
+		for api_fn: String in fn_list:
 			hl.add_keyword_color(api_fn, Color("#953800"))
 		hl.add_color_region("#", "", Color("#57606A"), true)
 		hl.add_color_region("\"", "\"", Color("#0A3069"), false)
@@ -1184,44 +1250,241 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 	return hl
 
 
-func _load_preset(index: int) -> void:
+func _on_preset_selected(index: int) -> void:
 	if _is_creative_mode:
-		_current_level = null
-		if _preset_select and _preset_select.selected != index:
-			_preset_select.select(index)
-		_has_error_state = false
-		_clear_code_highlights()
-		if index == 0:
-			_code_edit.text = "# Modo Criativo: programe seu minerador livremente!\n"
-		elif index - 1 >= 0 and index - 1 < PRESET_SCRIPTS.size():
-			_code_edit.text = String(PRESET_SCRIPTS[index - 1].get("code", ""))
-		if _level_desc_label:
-			_level_desc_label.text = "Modo Criativo — Edite blocos clicando no mundo e programe livremente."
-		_apply_code_edit_styles()
-		_set_status("READY", "Modo Criativo pronto.", _get_palette()["text_primary"], false)
-		_update_miner_info()
+		_load_preset(index)
+		return
+	var chapter: TutorialChapter = _get_current_chapter()
+	if chapter == null:
+		return
+	if _progress_store and not _progress_store.is_task_unlocked(chapter, index):
+		if _preset_select:
+			_preset_select.select(_current_task_idx)
+		return
+	if index == _current_task_idx:
+		return
+	if _task_checkpoints.has(index):
+		_restore_task_checkpoint(index)
+		_activate_task(index, false)
+	else:
+		_start_chapter(_current_chapter_idx, index)
+
+
+func _load_preset(index: int) -> void:
+	if not _is_creative_mode:
+		return
+	if _preset_select and _preset_select.selected != index:
+		_preset_select.select(index)
+	_has_error_state = false
+	_clear_code_highlights()
+	if index == 0:
+		_code_edit.text = "# Modo Criativo: programe seu minerador livremente!\n"
+	elif index - 1 >= 0 and index - 1 < PRESET_SCRIPTS.size():
+		_code_edit.text = String(PRESET_SCRIPTS[index - 1].get("code", ""))
+	if _level_desc_label:
+		_level_desc_label.text = "Modo Criativo — Edite blocos clicando no mundo e programe livremente."
+	_apply_code_edit_styles()
+	_set_status("READY", "Modo Criativo pronto.", _get_palette()["text_primary"], false)
+	_update_miner_info()
+
+
+func _get_current_chapter() -> TutorialChapter:
+	if _tutorial_sequence == null:
+		return null
+	return _tutorial_sequence.get_chapter(_current_chapter_idx)
+
+
+func _get_current_task() -> TutorialTask:
+	var ch: TutorialChapter = _get_current_chapter()
+	if ch == null:
+		return null
+	return ch.get_task(_current_task_idx)
+
+
+func _stop_execution_silent() -> void:
+	_run_session_id += 1
+	if interpreter:
+		interpreter.stop()
+	if miner:
+		miner.cancel_active_action()
+	_is_running = false
+	_has_error_state = false
+	_clear_code_highlights()
+	if _run_btn:
+		_run_btn.text = "▶ Run"
+		_style_button(_run_btn, true, false)
+	_apply_code_edit_styles()
+
+
+func _start_chapter(chapter_idx: int, task_idx: int = 0) -> void:
+	if _tutorial_sequence == null or _tutorial_sequence.get_chapter_count() == 0:
+		return
+	_stop_execution_silent()
+
+	var safe_ch_idx: int = clampi(chapter_idx, 0, _tutorial_sequence.get_chapter_count() - 1)
+	var chapter: TutorialChapter = _tutorial_sequence.get_chapter(safe_ch_idx)
+	if chapter == null:
 		return
 
-	if index >= 0 and index < _levels.size():
-		_current_level = _levels[index]
-		if _preset_select and _preset_select.selected != index:
-			_preset_select.select(index)
-		_has_error_state = false
-		_clear_code_highlights()
-		_code_edit.text = _current_level.starter_code
-		if _level_desc_label:
-			_level_desc_label.text = _current_level.description
+	_current_chapter_idx = safe_ch_idx
+	var safe_task_idx: int = clampi(task_idx, 0, maxi(0, chapter.get_task_count() - 1))
+	_task_checkpoints.clear()
+
+	if world:
+		world.load_chapter(chapter)
+
+	var resolved_spawn: Vector2i = world.get_spawn_pos() if world else chapter.spawn_pos
+	var task: TutorialTask = chapter.get_task(safe_task_idx)
+	if safe_task_idx > 0 and task != null and task.use_revisit_spawn and not chapter.use_procedural_terrain:
 		if world:
-			world.load_level(_current_level)
-		if miner:
-			var resolved_spawn: Vector2i = world.get_spawn_pos() if world else _current_level.spawn_pos
-			miner.reset_state(resolved_spawn, _current_level.get_initial_inventory_copy())
-		if camera and _current_level.use_procedural_terrain and world:
-			camera.center_on(world.get_spawn_pos(), true)
-		_prev_inventory = {}
-		_apply_code_edit_styles()
-		_set_status("READY", "Pronto para executar a fase.", _get_palette()["text_primary"], false)
-		_update_miner_info()
+			for pos_key: Variant in task.revisit_world_blocks.keys():
+				if pos_key is Vector2i:
+					world.set_block(pos_key as Vector2i, str(task.revisit_world_blocks[pos_key]), false)
+		resolved_spawn = task.revisit_spawn_pos
+
+	if miner:
+		miner.reset_state(resolved_spawn, chapter.get_initial_inventory_copy())
+	if camera:
+		camera.center_on(resolved_spawn, true)
+
+	_prev_inventory = {}
+	_capture_task_checkpoint(safe_task_idx)
+	_activate_task(safe_task_idx, false)
+	_update_miner_info()
+
+
+func _capture_task_checkpoint(task_idx: int) -> void:
+	if world == null or miner == null:
+		return
+	_task_checkpoints[task_idx] = {
+		"world": world.capture_snapshot(),
+		"miner_pos": miner.grid_pos,
+		"miner_facing": miner.facing,
+		"miner_inv": miner.inventory.duplicate(true),
+	}
+
+
+func _restore_task_checkpoint(task_idx: int) -> void:
+	if not _task_checkpoints.has(task_idx) or world == null or miner == null:
+		return
+	var cp: Dictionary = _task_checkpoints[task_idx]
+	world.restore_snapshot(cp.get("world", {}))
+	var saved_pos: Vector2i = cp.get("miner_pos", world.get_spawn_pos()) as Vector2i
+	var saved_inv: Dictionary = (cp.get("miner_inv", {}) as Dictionary).duplicate(true)
+	miner.reset_state(saved_pos, saved_inv)
+	miner.facing = int(cp.get("miner_facing", 1))
+	miner._update_facing_visual()
+	if camera:
+		camera.center_on(miner.grid_pos, true)
+	_prev_inventory = {}
+	_update_miner_info()
+
+
+func _activate_task(task_idx: int, preserve_code_if_configured: bool = true) -> void:
+	var chapter: TutorialChapter = _get_current_chapter()
+	if chapter == null:
+		return
+	_current_task_idx = clampi(task_idx, 0, maxi(0, chapter.get_task_count() - 1))
+	var task: TutorialTask = chapter.get_task(_current_task_idx)
+	_task_attempt_dirty = false
+	_completed_mid_run = false
+	_has_error_state = false
+	_clear_code_highlights()
+
+	_task_start_context = {
+		"start_pos": miner.grid_pos if miner else Vector2i.ZERO,
+		"start_inventory": miner.inventory.duplicate(true) if miner else {},
+	}
+
+	if task != null and _code_edit:
+		if not preserve_code_if_configured or not task.keep_previous_code:
+			_code_edit.text = task.starter_code
+
+	_rebuild_tutorial_task_dropdown()
+
+	var init_eval: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, {})
+	var already_completed: bool = task != null and _progress_store != null and _progress_store.is_task_completed(task.task_id)
+	_current_task_passed = bool(init_eval.get("passed", false)) or already_completed
+	var is_last_task: bool = (_current_task_idx >= chapter.get_task_count() - 1)
+
+	if _tutorial_panel:
+		_tutorial_panel.bind_task(chapter, _current_chapter_idx, _current_task_idx, _progress_store)
+		_tutorial_panel.update_evaluation(init_eval, _current_task_passed, is_last_task)
+
+	if _world_markers:
+		_world_markers.configure_for_task(
+			task,
+			bool(init_eval.get("target_pos_met", true)),
+			init_eval.get("unsatisfied_placed_cells", [])
+		)
+
+	if _progress_store:
+		_progress_store.set_last_location(chapter.chapter_id, _current_task_idx)
+
+	_apply_code_edit_styles()
+	_set_status(
+		"READY",
+		"Etapa %d/%d — %s" % [_current_task_idx + 1, chapter.get_task_count(), task.title if task else ""],
+		_get_palette()["text_primary"],
+		false
+	)
+
+
+func _rebuild_tutorial_task_dropdown() -> void:
+	if _preset_select == null or _is_creative_mode:
+		return
+	var chapter: TutorialChapter = _get_current_chapter()
+	if chapter == null:
+		return
+	_preset_select.clear()
+	for i in range(chapter.get_task_count()):
+		var t: TutorialTask = chapter.get_task(i)
+		var unlocked: bool = _progress_store.is_task_unlocked(chapter, i) if _progress_store else (i == 0)
+		var done: bool = t != null and _progress_store != null and _progress_store.is_task_completed(t.task_id)
+		var prefix: String = "✓ " if done else ("" if unlocked else "🔒 ")
+		_preset_select.add_item("%s%s" % [prefix, t.title if t else ("Etapa %d" % (i + 1))])
+		_preset_select.set_item_disabled(i, not unlocked)
+	if _current_task_idx >= 0 and _current_task_idx < _preset_select.item_count:
+		_preset_select.select(_current_task_idx)
+
+
+func _on_next_task_requested() -> void:
+	if _is_creative_mode or _is_running:
+		return
+	var chapter: TutorialChapter = _get_current_chapter()
+	if chapter == null:
+		return
+	if _current_task_idx + 1 < chapter.get_task_count():
+		_current_task_idx += 1
+		_capture_task_checkpoint(_current_task_idx)
+		_activate_task(_current_task_idx, true)
+	else:
+		_show_chapter_complete_popup(chapter, _current_chapter_idx)
+
+
+func _on_reset_task_requested() -> void:
+	if _is_creative_mode:
+		return
+	_stop_execution_silent()
+	if _task_checkpoints.has(_current_task_idx):
+		_restore_task_checkpoint(_current_task_idx)
+		_activate_task(_current_task_idx, true)
+		_set_status("READY", "Tarefa restaurada para o ponto inicial.", _get_palette()["text_primary"], false)
+	else:
+		_start_chapter(_current_chapter_idx, _current_task_idx)
+
+
+func _on_restore_code_requested() -> void:
+	if _is_creative_mode or _code_edit == null:
+		return
+	var task: TutorialTask = _get_current_task()
+	if task == null:
+		return
+	_has_error_state = false
+	_clear_code_highlights()
+	_code_edit.text = task.starter_code
+	_apply_code_edit_styles()
+	_set_status("READY", "Código inicial restaurado.", _get_palette()["text_primary"], false)
 
 
 func _on_center_miner_pressed() -> void:
@@ -1389,16 +1652,39 @@ func _on_run_pressed() -> void:
 		return
 
 	_code_edit.release_focus()
+	_on_code_symbol_hover_ended()
+	if not _is_creative_mode and _task_attempt_dirty:
+		_restore_task_checkpoint(_current_task_idx)
+		_task_start_context = {
+			"start_pos": miner.grid_pos if miner else Vector2i.ZERO,
+			"start_inventory": miner.inventory.duplicate(true) if miner else {},
+		}
+
 	_run_session_id += 1
 	var my_session: int = _run_session_id
 	_is_running = true
 	_has_error_state = false
+	_completed_mid_run = false
+	if not _is_creative_mode:
+		_task_attempt_dirty = true
 	_clear_code_highlights()
 	_apply_code_edit_styles()
 	_run_btn.text = "PARAR"
 	_style_button(_run_btn, false, true)
 	_set_status("RUNNING", "Executando script no Miner...", _get_palette()["accent"], false)
-	_run_start_inventory = miner.inventory.duplicate(true) if miner else {}
+
+	if not _is_creative_mode and _tutorial_panel:
+		var t_cur: TutorialTask = _get_current_task()
+		var ch_cur: TutorialChapter = _get_current_chapter()
+		var pre_eval: Dictionary = TutorialEvaluator.evaluate_task(t_cur, world, miner, _task_start_context, {})
+		var is_last: bool = ch_cur != null and (_current_task_idx >= ch_cur.get_task_count() - 1)
+		_tutorial_panel.update_evaluation(pre_eval, bool(pre_eval.get("passed", false)), is_last)
+		if _world_markers:
+			_world_markers.configure_for_task(
+				t_cur,
+				bool(pre_eval.get("target_pos_met", true)),
+				pre_eval.get("unsatisfied_placed_cells", [])
+			)
 
 	var res: Dictionary = await interpreter.execute(_code_edit.text, miner)
 	if my_session != _run_session_id:
@@ -1408,49 +1694,94 @@ func _on_run_pressed() -> void:
 	_run_btn.text = "▶ Run"
 	_style_button(_run_btn, true, false)
 
-	if res["ok"]:
-		_clear_code_highlights()
-		if not interpreter.stop_requested:
-			_show_level_evaluation(res)
+	if _is_creative_mode:
+		if res["ok"]:
+			_clear_code_highlights()
+			if not interpreter.stop_requested:
+				_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
+		else:
+			_set_error_line(int(res["line"]))
+			_set_status("ERROR L%d" % int(res["line"]), String(res["error"]), _get_palette()["danger"], true)
 	else:
-		_set_error_line(int(res["line"]))
-		_set_status("ERROR L%d" % int(res["line"]), String(res["error"]), _get_palette()["danger"], true)
+		if _completed_mid_run or (res["ok"] and not interpreter.stop_requested):
+			_clear_code_highlights()
+			_evaluate_tutorial_run_end(res)
+		elif not res["ok"]:
+			_set_error_line(int(res["line"]))
+			_set_status("ERROR L%d" % int(res["line"]), String(res["error"]), _get_palette()["danger"], true)
+			var t_err: TutorialTask = _get_current_task()
+			var ch_err: TutorialChapter = _get_current_chapter()
+			if _tutorial_panel and t_err != null and ch_err != null:
+				var err_eval: Dictionary = TutorialEvaluator.evaluate_task(t_err, world, miner, _task_start_context, interpreter.get_last_metrics(), res)
+				_tutorial_panel.update_evaluation(err_eval, false, _current_task_idx >= ch_err.get_task_count() - 1)
 	_update_miner_info()
 
 
-func _show_level_evaluation(exec_res: Dictionary) -> void:
-	if _current_level == null:
+func _on_interpreter_action_completed(_action_name: String, _success: bool) -> void:
+	if not _is_running or _is_creative_mode or _completed_mid_run:
+		return
+	var chapter: TutorialChapter = _get_current_chapter()
+	var task: TutorialTask = _get_current_task()
+	if chapter == null or task == null:
+		return
+	var eval_res: Dictionary = TutorialEvaluator.evaluate_task(
+		task, world, miner, _task_start_context, interpreter.get_last_metrics()
+	)
+	var passed: bool = bool(eval_res.get("passed", false))
+	var is_last: bool = (_current_task_idx >= chapter.get_task_count() - 1)
+	if _tutorial_panel:
+		_tutorial_panel.update_evaluation(eval_res, passed, is_last)
+	if _world_markers:
+		_world_markers.update_status(
+			bool(eval_res.get("target_pos_met", true)),
+			eval_res.get("unsatisfied_placed_cells", [])
+		)
+	if passed and task.complete_immediately_on_goals:
+		_completed_mid_run = true
+		interpreter.stop()
+		if miner:
+			miner.cancel_active_action()
+
+
+func _evaluate_tutorial_run_end(exec_res: Dictionary) -> void:
+	var chapter: TutorialChapter = _get_current_chapter()
+	var task: TutorialTask = _get_current_task()
+	if chapter == null or task == null:
 		_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
 		return
-	var eval_res: Dictionary = LevelEvaluator.evaluate(_current_level, world, miner, exec_res, _run_start_inventory)
+	var metrics: Dictionary = exec_res.get("metrics", interpreter.get_last_metrics())
+	var eval_res: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, metrics)
+	var passed: bool = bool(eval_res.get("passed", false))
+	var is_last: bool = (_current_task_idx >= chapter.get_task_count() - 1)
 	var p: Dictionary = _get_palette()
-	if eval_res["passed"]:
-		var stars: int = int(eval_res["stars"])
-		var score: int = int(eval_res["score"])
-		var prev: Dictionary = _level_results.get(_current_level.level_id, {})
-		if score > int(prev.get("score", -1)):
-			_level_results[_current_level.level_id] = {"score": score, "stars": stars}
-		var star_txt: String = "★".repeat(stars) + "☆".repeat(3 - stars)
-		var bd: Dictionary = eval_res["breakdown"]
-		var metrics: Dictionary = eval_res["metrics"]
-		var msg: String = "Nota %d/100 (%d acoes, %d linhas) • Obj %d/%d | Efic %d/%d | Cod %d/%d" % [
-			int(eval_res["score"]),
-			int(metrics.get("action_count", 0)),
-			int(metrics.get("effective_lines", 0)),
-			int(bd["correctness"]), int(bd["max_correctness"]),
-			int(bd["efficiency"]), int(bd["max_efficiency"]),
-			int(bd["structure"]), int(bd["max_structure"]),
-		]
-		_set_status("%s %d" % [star_txt, int(eval_res["score"])], msg, p["accent"], false)
-		_show_level_complete_popup(stars, score, true)
+
+	if _tutorial_panel:
+		var btn_enabled: bool = passed or (_progress_store != null and _progress_store.is_task_completed(task.task_id))
+		_tutorial_panel.update_evaluation(eval_res, btn_enabled, is_last)
+	if _world_markers:
+		_world_markers.update_status(
+			bool(eval_res.get("target_pos_met", true)),
+			eval_res.get("unsatisfied_placed_cells", [])
+		)
+
+	if passed:
+		_current_task_passed = true
+		_task_attempt_dirty = false
+		if _progress_store:
+			_progress_store.mark_task_completed(chapter, task)
+		_rebuild_tutorial_task_dropdown()
+		var next_label: String = "Concluir Capítulo" if is_last else "Próxima Tarefa"
+		_set_status("CONCLUÍDO", "Tarefa concluída! Clique em '%s' para continuar." % next_label, p["accent"], false)
+		if is_last:
+			_show_chapter_complete_popup(chapter, _current_chapter_idx)
 	else:
 		var failed_details: PackedStringArray = PackedStringArray()
-		for chk: Dictionary in eval_res["checks"]:
-			if not chk["passed"]:
-				failed_details.append("%s (%s)" % [chk["label"], chk["detail"]])
-		var detail_txt: String = "; ".join(failed_details) if not failed_details.is_empty() else String(eval_res["summary"])
-		_set_status("FALHOU", detail_txt, p["warning"], false)
-		_show_level_complete_popup(int(eval_res["stars"]), int(eval_res["score"]), false)
+		for chk: Dictionary in eval_res.get("checks", []):
+			if not bool(chk.get("passed", false)):
+				var detail: String = String(chk.get("detail", ""))
+				failed_details.append("%s (%s)" % [chk["label"], detail] if not detail.is_empty() else String(chk["label"]))
+		var detail_txt: String = "; ".join(failed_details) if not failed_details.is_empty() else "Objetivos ainda não atingidos."
+		_set_status("PENDENTE", detail_txt, p["warning"], false)
 
 
 func _commit_layers_spin_if_editing() -> void:
@@ -1601,6 +1932,9 @@ func _on_shading_tuner_modified() -> void:
 
 
 func _on_reset_pressed() -> void:
+	if not _is_creative_mode:
+		_start_chapter(_current_chapter_idx, 0)
+		return
 	_run_session_id += 1
 	interpreter.stop()
 	_is_running = false
@@ -1609,12 +1943,8 @@ func _on_reset_pressed() -> void:
 	_run_btn.text = "▶ Run"
 	_style_button(_run_btn, true, false)
 	_apply_code_edit_styles()
-	if _current_level != null:
-		world.load_level(_current_level)
-		miner.reset_state(world.get_spawn_pos(), _current_level.get_initial_inventory_copy())
-	else:
-		world.reset_world()
-		miner.reset_state(world.get_spawn_pos())
+	world.reset_world()
+	miner.reset_state(world.get_spawn_pos())
 	if camera and world.is_procedural_world:
 		camera.center_on(world.get_spawn_pos(), true)
 	_prev_inventory = {}
@@ -1764,6 +2094,20 @@ func _hide_hover_feedback() -> void:
 		_hover_tooltip.visible = false
 
 
+func _on_code_symbol_hovered(doc: CodeSymbolDoc, global_mouse_pos: Vector2) -> void:
+	if _function_tooltip == null or doc == null:
+		return
+	if (_chapter_modal_overlay and _chapter_modal_overlay.visible) or (_chapter_complete_popup and _chapter_complete_popup.visible) or (_pause_menu and _pause_menu.visible):
+		_function_tooltip.hide_tooltip()
+		return
+	_function_tooltip.show_for_doc(doc, global_mouse_pos)
+
+
+func _on_code_symbol_hover_ended() -> void:
+	if _function_tooltip:
+		_function_tooltip.hide_tooltip()
+
+
 func _change_editor_font_size(delta: int) -> void:
 	_editor_font_size = clampi(_editor_font_size + delta, MIN_EDITOR_FONT_SIZE, MAX_EDITOR_FONT_SIZE)
 	if _code_edit:
@@ -1776,18 +2120,19 @@ func _change_editor_font_size(delta: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if _level_complete_popup and _level_complete_popup.visible:
-			_close_level_complete_popup()
+		if _chapter_complete_popup and _chapter_complete_popup.visible:
+			_close_chapter_complete_popup()
 			get_viewport().set_input_as_handled()
 			return
-		if _level_select_overlay and _level_select_overlay.visible:
-			_close_level_select()
+		if _chapter_modal_overlay and _chapter_modal_overlay.visible:
+			_close_chapter_modal()
 			get_viewport().set_input_as_handled()
 			return
 		if _options_modal and _options_modal.visible:
 			return
 		if _pause_menu and not _pause_menu.visible:
 			_hide_hover_feedback()
+			_on_code_symbol_hover_ended()
 			_pause_menu.open_pause()
 			get_viewport().set_input_as_handled()
 			return
@@ -1809,10 +2154,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _level_select_overlay and _level_select_overlay.visible:
+	if _chapter_modal_overlay and _chapter_modal_overlay.visible:
 		_hide_hover_feedback()
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-			_close_level_select()
+			_close_chapter_modal()
 			get_viewport().set_input_as_handled()
 		return
 

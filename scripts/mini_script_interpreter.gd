@@ -4,6 +4,7 @@ extends RefCounted
 signal output_printed(message: String)
 signal line_executed(line_number: int)
 signal active_lines_changed(context_lines: Array[int], action_line: int)
+signal action_completed(action_name: String, success: bool)
 signal runtime_error(message: String, line_number: int)
 
 const MAX_OPS_WITHOUT_ACTION: int = 2500
@@ -39,6 +40,8 @@ func _reset_metrics(source_code: String) -> void:
 		"effective_lines": _count_effective_lines(source_code),
 		"action_count": 0,
 		"inspect_count": 0,
+		"blocks_mined": 0,
+		"blocks_placed": 0,
 		"steps_executed": 0,
 		"ast_counts": {
 			"if": 0,
@@ -48,6 +51,7 @@ func _reset_metrics(source_code: String) -> void:
 			"call": 0,
 		},
 		"constructs_used": [],
+		"commands_used": [],
 	}
 
 
@@ -1036,6 +1040,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 
 	match func_name:
 		"move_left":
+			_record_command_used("move_left")
 			_ops_without_action = 0
 			var steps: int = clampi(int(args[0]) if args.size() > 0 else 1, 1, 500)
 			var ok_move: bool = true
@@ -1046,11 +1051,13 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 				_emit_action_batch(line)
 				ok_move = await miner.move_left()
 				_batch_lines.clear()
-				if not ok_move:
+				action_completed.emit("move_left", ok_move)
+				if stop_requested or not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
 
 		"move_right":
+			_record_command_used("move_right")
 			_ops_without_action = 0
 			var steps: int = clampi(int(args[0]) if args.size() > 0 else 1, 1, 500)
 			var ok_move: bool = true
@@ -1061,89 +1068,131 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 				_emit_action_batch(line)
 				ok_move = await miner.move_right()
 				_batch_lines.clear()
-				if not ok_move:
+				action_completed.emit("move_right", ok_move)
+				if stop_requested or not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
 
 		"jump":
+			_record_command_used("jump")
 			_ops_without_action = 0
 			var res_b: bool = await miner.jump() if miner else false
 			_batch_lines.clear()
+			action_completed.emit("jump", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_left":
+			_record_command_used("mine_left")
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_left() if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
+			action_completed.emit("mine_left", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_right":
+			_record_command_used("mine_right")
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_right() if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
+			action_completed.emit("mine_right", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_up":
+			_record_command_used("mine_up")
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_up() if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
+			action_completed.emit("mine_up", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_down":
+			_record_command_used("mine_down")
 			_ops_without_action = 0
 			var res_b: bool = await miner.mine_down() if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
+			action_completed.emit("mine_down", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_left":
+			_record_command_used("place_left")
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_left(btype) if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
+			action_completed.emit("place_left", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_right":
+			_record_command_used("place_right")
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_right(btype) if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
+			action_completed.emit("place_right", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_up":
+			_record_command_used("place_up")
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_up(btype) if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
+			action_completed.emit("place_up", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_down":
+			_record_command_used("place_down")
 			_ops_without_action = 0
 			var btype: String = str(args[0]) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_down(btype) if miner else false
 			_batch_lines.clear()
+			if res_b:
+				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
+			action_completed.emit("place_down", res_b)
 			return {"ok": true, "value": res_b, "line": line}
 
 		# 3. Built-in Miner Sensors & State Queries
 		"inspect_left":
+			_record_command_used("inspect_left")
 			return {"ok": true, "value": miner.inspect_left() if miner else "air", "line": line}
 
 		"inspect_right":
+			_record_command_used("inspect_right")
 			return {"ok": true, "value": miner.inspect_right() if miner else "air", "line": line}
 
 		"inspect_up":
+			_record_command_used("inspect_up")
 			return {"ok": true, "value": miner.inspect_up() if miner else "air", "line": line}
 
 		"inspect_down":
+			_record_command_used("inspect_down")
 			return {"ok": true, "value": miner.inspect_down() if miner else "air", "line": line}
 
 		"get_pos":
+			_record_command_used("get_pos")
 			return {"ok": true, "value": miner.get_pos_dict() if miner else {"x": 0, "y": 0}, "line": line}
 
 		"get_inventory":
+			_record_command_used("get_inventory")
 			return {"ok": true, "value": miner.get_inventory_dict() if miner else {}, "line": line}
 
 		# 4. General Built-in Utilities
 		"print":
+			_record_command_used("print")
 			var parts: PackedStringArray = PackedStringArray()
 			for a: Variant in args:
 				parts.append(str(a))
@@ -1238,6 +1287,12 @@ func _apply_binary_op(op: String, left: Variant, right: Variant, line: int) -> D
 		"error": "Operacao '%s' invalida entre %s e %s na linha %d." % [op, str(left), str(right), line],
 		"line": line
 	}
+
+
+func _record_command_used(cmd_name: String) -> void:
+	var cmds: Array = _metrics.get("commands_used", [])
+	if not (cmd_name in cmds):
+		cmds.append(cmd_name)
 
 
 func _emit_action_batch(action_line: int) -> void:

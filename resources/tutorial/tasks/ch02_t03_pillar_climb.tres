@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="TutorialTask" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_task.gd" id="1_task"]
+
+[resource]
+script = ExtResource("1_task")
+task_id = "ch02_t03_pillar_climb"
+title = "3. Escalar e Marcar o Topo"
+objective_text = "Suba o muro usando place_down() em um loop 'for', chegue ao topo em (65, 32) e coloque madeira em (66, 32)."
+keep_previous_code = false
+starter_code = "# Voce esta em (64, 29). O topo do muro fica em y=32 (3 blocos acima).
+# 1) Suba 3 blocos com place_down(\"stone\") em um 'for'
+# 2) Entre no topo com move_right()
+# 3) Coloque uma madeira a direita com place_right(\"wood\")
+"
+hints = PackedStringArray("Chamar place_down(\"stone\") sobre chão sólido faz o Miner pular 1 bloco e colocar pedra sob os pés.", "Repita place_down(\"stone\") 3 vezes com 'for', depois use move_right() e place_right(\"wood\").", "Exemplo de código:\nfor i in range(3):\n\tplace_down(\"stone\")\nmove_right()\nplace_right(\"wood\")")
+highlighted_commands = PackedStringArray("place_down(\"stone\")", "place_right(\"wood\")", "for i in range(3):")
+complete_immediately_on_goals = false
+use_revisit_spawn = true
+revisit_spawn_pos = Vector2i(64, 29)
+revisit_world_blocks = {
+Vector2i(61, 28): "stone",
+Vector2i(62, 28): "stone",
+Vector2i(63, 28): "stone"
+}
+require_target_pos = true
+target_pos = Vector2i(65, 32)
+target_pos_tolerance = 0
+required_placed_blocks = {
+Vector2i(66, 32): "wood"
+}
+required_constructs = Array[String](["for"])
+required_commands = Array[String](["place_down", "place_right"])

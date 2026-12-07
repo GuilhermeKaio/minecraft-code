@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TutorialChapter" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_chapter.gd" id="1_chap"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch03_t01_inspect_if.tres" id="2_t1"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch03_t02_while_mine.tres" id="3_t2"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch03_t03_return_surface.tres" id="4_t3"]
+
+[resource]
+script = ExtResource("1_chap")
+chapter_id = "chapter_03_sensors_logic"
+title = "03 / Sensores e Decisões"
+summary = "Use inspect_*, condicionais 'if' e loops 'while' para tomar decisões e retornar à superfície."
+use_default_sandbox = true
+use_procedural_terrain = false
+custom_blocks = {
+Vector2i(55, 29): "stone",
+Vector2i(57, 29): "iron"
+}
+spawn_pos = Vector2i(56, 29)
+initial_inventory = {
+"diamond": 0,
+"dirt": 15,
+"gold": 0,
+"iron": 0,
+"stone": 15,
+"wood": 5
+}
+tasks = Array[Resource("res://scripts/tutorial_task.gd")]([ExtResource("2_t1"), ExtResource("3_t2"), ExtResource("4_t3")])

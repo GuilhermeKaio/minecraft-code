@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="TutorialChapter" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/tutorial_chapter.gd" id="1_chap"]
+[ext_resource type="Resource" path="res://resources/terrain/rolling_hills.tres" id="2_terrain"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch04_t01_func_explore.tres" id="3_t1"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch04_t02_procedural_mining.tres" id="4_t2"]
+[ext_resource type="Resource" path="res://resources/tutorial/tasks/ch04_t03_surface_escape.tres" id="5_t3"]
+
+[resource]
+script = ExtResource("1_chap")
+chapter_id = "chapter_04_procedural"
+title = "04 / Expedição Procedural"
+summary = "Aplique funções, loops e sensores para explorar e minerar em um terreno procedural infinito."
+use_default_sandbox = false
+use_procedural_terrain = true
+terrain_config = ExtResource("2_terrain")
+world_seed = 1337
+auto_spawn_on_surface = true
+spawn_pos = Vector2i(0, 29)
+initial_inventory = {
+"diamond": 0,
+"dirt": 15,
+"gold": 0,
+"iron": 0,
+"stone": 15,
+"wood": 5
+}
+tasks = Array[Resource("res://scripts/tutorial_task.gd")]([ExtResource("3_t1"), ExtResource("4_t2"), ExtResource("5_t3")])
