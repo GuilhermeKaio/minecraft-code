@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="OreDensityRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/ore_density_rule.gd" id="1_e62fu"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_n3uxo"]
+seed = 303
+frequency = 0.105
+fractal_octaves = 3
+
+[sub_resource type="Curve" id="Curve_fr5rg"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.4, 0.9), 0.0, 0.0, 0, 0, Vector2(0.75, 0.55), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_e62fu")
+block_id = "diamond"
+display_name = "Diamante"
+priority = 30
+seed_salt = 303
+density_noise = SubResource("FastNoiseLite_n3uxo")
+min_density_threshold = 0.32
+spawn_chance_at_peak = 0.21
+density_exponent = 1.35
+min_y = 1
+max_y = 8
+min_depth_below_surface = 10
+depth_curve = SubResource("Curve_fr5rg")
+min_vein_size = 1
+max_vein_size = 3
+min_vein_spacing = 11

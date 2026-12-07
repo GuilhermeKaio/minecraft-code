@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TerrainConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain_config.gd" id="1_1nice"]
+
+[sub_resource type="Curve" id="Curve_6j8vd"]
+_data = [Vector2(0, 0.08), 0.0, 0.0, 0, 0, Vector2(0.42, 0.24), 0.0, 0.0, 0, 0, Vector2(0.72, 0.75), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_67iiq"]
+seed = 4242
+frequency = 0.028
+fractal_lacunarity = 2.1
+fractal_gain = 0.55
+
+[resource]
+script = ExtResource("1_1nice")
+preset_id = "alpine_peaks"
+display_name = "Montanhas"
+default_seed = 4242
+height_noise = SubResource("FastNoiseLite_67iiq")
+height_curve = SubResource("Curve_6j8vd")
+min_surface_y = 15
+max_surface_y = 46

@@ -1,0 +1,437 @@
+[gd_scene format=3 uid="uid://d4ore8tuner1p"]
+
+[ext_resource type="Script" path="res://scripts/ore_tuner_panel.gd" id="1_ore_tuner"]
+
+[node name="OreTunerPanel" type="PanelContainer"]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -364.0
+offset_top = 16.0
+offset_right = -32.0
+offset_bottom = 476.0
+grow_horizontal = 0
+script = ExtResource("1_ore_tuner")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "CALIBRAR MINÉRIOS (TEMP)"
+
+[node name="OreSelect" type="OptionButton" parent="VBox/HeaderRow"]
+custom_minimum_size = Vector2(130, 30)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+
+[node name="ParamsGrid" type="GridContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="FrequencyLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Frequência (Ruído)"
+
+[node name="FrequencySpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.01
+max_value = 0.3
+step = 0.005
+value = 0.085
+
+[node name="ThresholdLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Limiar Densidade"
+
+[node name="ThresholdSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.95
+step = 0.02
+value = 0.28
+
+[node name="ChanceLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Chance no Pico"
+
+[node name="ChanceSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.01
+max_value = 1.0
+step = 0.02
+value = 0.24
+
+[node name="ExponentLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Expoente Pico"
+
+[node name="ExponentSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.5
+max_value = 3.5
+step = 0.05
+value = 1.25
+
+[node name="VeinLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Veio (Mín / Máx)"
+
+[node name="VeinRangeRow" type="HBoxContainer" parent="VBox/ParamsGrid"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="VeinMinSpin" type="SpinBox" parent="VBox/ParamsGrid/VeinRangeRow"]
+custom_minimum_size = Vector2(62, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 12.0
+value = 3.0
+rounded = true
+
+[node name="VeinMaxSpin" type="SpinBox" parent="VBox/ParamsGrid/VeinRangeRow"]
+custom_minimum_size = Vector2(62, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 16.0
+value = 6.0
+rounded = true
+
+[node name="SpacingLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Espaçamento Veios"
+
+[node name="SpacingSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 18.0
+value = 5.0
+rounded = true
+
+[node name="YRangeLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Altura Y (Mín / Máx)"
+
+[node name="YRangeRow" type="HBoxContainer" parent="VBox/ParamsGrid"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MinYSpin" type="SpinBox" parent="VBox/ParamsGrid/YRangeRow"]
+custom_minimum_size = Vector2(62, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 55.0
+value = 4.0
+rounded = true
+
+[node name="MaxYSpin" type="SpinBox" parent="VBox/ParamsGrid/YRangeRow"]
+custom_minimum_size = Vector2(62, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 55.0
+value = 38.0
+rounded = true
+
+[node name="SurfaceDepthLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Profund. Superfície"
+
+[node name="SurfaceDepthSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 30.0
+value = 3.0
+rounded = true
+
+[node name="MinGuaranteedLabel" type="Label" parent="VBox/ParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Mínimo Garantido"
+
+[node name="MinGuaranteedSpin" type="SpinBox" parent="VBox/ParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 200.0
+value = 80.0
+rounded = true
+
+[node name="CaveParamsGrid" type="GridContainer" parent="VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="EnableCavesLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Cavernas 3D"
+
+[node name="EnableCavesCheck" type="CheckBox" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+button_pressed = true
+text = "Ativado"
+
+[node name="TunnelFreqLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Frequência Túneis"
+
+[node name="TunnelFreqSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.01
+max_value = 0.15
+step = 0.004
+value = 0.048
+
+[node name="TunnelThreshLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Largura Túneis"
+
+[node name="TunnelThreshSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.3
+step = 0.005
+value = 0.085
+
+[node name="VStretchLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Escala Vertical Y"
+
+[node name="VStretchSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.4
+max_value = 2.5
+step = 0.05
+value = 1.35
+
+[node name="ZScaleLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Escala Profund. Z"
+
+[node name="ZScaleSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.2
+max_value = 3.0
+step = 0.1
+value = 1.1
+
+[node name="EnableChambersLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Câmaras Amplas"
+
+[node name="EnableChambersCheck" type="CheckBox" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+button_pressed = true
+text = "Ativado"
+
+[node name="ChamberThreshLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Limiar Câmaras"
+
+[node name="ChamberThreshSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 0.45
+max_value = 0.98
+step = 0.02
+value = 0.74
+
+[node name="RoofCoverLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Teto Superfície"
+
+[node name="RoofCoverSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 3.0
+max_value = 15.0
+value = 4.0
+rounded = true
+
+[node name="BgCarveLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Profund. Fundo Z"
+
+[node name="BgCarveSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 4.0
+value = 2.0
+rounded = true
+
+[node name="OreBonusLabel" type="Label" parent="VBox/CaveParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Bônus Minério Parede"
+
+[node name="OreBonusSpin" type="SpinBox" parent="VBox/CaveParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.5
+step = 0.02
+value = 0.18
+
+[node name="ShadingParamsGrid" type="GridContainer" parent="VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="CaveDarkenNearLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Escuro Z = -1"
+
+[node name="CaveDarkenNearSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.98
+step = 0.02
+value = 0.64
+
+[node name="CaveDarkenFarLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Escuro Z = -3"
+
+[node name="CaveDarkenFarSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.99
+step = 0.02
+value = 0.92
+
+[node name="BedrockDarkenLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Escuro Bedrock"
+
+[node name="BedrockDarkenSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 0.5
+step = 0.02
+value = 0.22
+
+[node name="CaveFogLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Névoa Caverna"
+
+[node name="CaveFogSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 1.0
+step = 0.02
+value = 0.78
+
+[node name="SurfaceFogLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Névoa Céu (Superf.)"
+
+[node name="SurfaceFogSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+max_value = 1.0
+step = 0.02
+value = 0.58
+
+[node name="TransitionDepthLabel" type="Label" parent="VBox/ShadingParamsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "Transição Subsolo"
+
+[node name="TransitionDepthSpin" type="SpinBox" parent="VBox/ShadingParamsGrid"]
+custom_minimum_size = Vector2(128, 28)
+layout_mode = 2
+min_value = 1.0
+max_value = 8.0
+step = 0.5
+value = 3.0
+
+[node name="StatsLabel" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Ferro: -- • Ouro: -- • Diamante: --"
+autowrap_mode = 3
+
+[node name="FooterRow" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SaveBtn" type="Button" parent="VBox/FooterRow"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "SALVAR .TRES"
+
+[node name="CloseBtn" type="Button" parent="VBox/FooterRow"]
+custom_minimum_size = Vector2(96, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "FECHAR (F3)"

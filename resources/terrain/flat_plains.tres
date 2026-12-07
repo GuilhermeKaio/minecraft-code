@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="TerrainConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain_config.gd" id="1_4wr6e"]
+
+[sub_resource type="Curve" id="Curve_jt1qc"]
+_data = [Vector2(0, 0.2), 0.0, 0.0, 0, 0, Vector2(0.3, 0.46), 0.0, 0.0, 0, 0, Vector2(0.7, 0.54), 0.0, 0.0, 0, 0, Vector2(1, 0.85), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_y0h0c"]
+seed = 777
+frequency = 0.016
+fractal_octaves = 3
+fractal_gain = 0.42
+
+[resource]
+script = ExtResource("1_4wr6e")
+preset_id = "flat_plains"
+display_name = "Planícies"
+default_seed = 777
+height_noise = SubResource("FastNoiseLite_y0h0c")
+height_curve = SubResource("Curve_jt1qc")
+min_surface_y = 22
+max_surface_y = 32
+rocky_peak_y = 36

@@ -7,10 +7,10 @@
 - Each item includes date + "Do instead".
 
 ## Execution & Validation (Highest Priority)
-1. **[2026-11-11] New `class_name` scripts are unknown to headless scripts until imported**
-   Do instead: Run `godot.windows.opt.tools.64.exe --headless --import --path <repo>` before running headless test scripts when adding new `class_name` declarations.
+1. **[2026-12-07] New `class_name` scripts are unknown to headless scripts until cached by the editor**
+   Do instead: Run `"D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe" --headless --editor --quit --path <repo>` before running headless test scripts when adding new `class_name` declarations (`--import` alone may skip `global_script_class_cache.cfg`).
 2. **[2026-11-11] Windows GUI Godot binary does not stream stdout to PowerShell directly**
-   Do instead: Pass `--log-file <path>` to `D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe` and inspect the log file.
+   Do instead: Pass `--log-file <path>` or `--verbose 2>&1` to `D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe` and inspect the output.
 
 ## Shell & Command Reliability
 

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="CaveConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/cave_config.gd" id="1_db7d3"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_4u3aj"]
+seed = 678
+frequency = 0.042
+fractal_octaves = 2
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_n5lto"]
+seed = 505
+frequency = 0.03
+fractal_octaves = 2
+
+[resource]
+script = ExtResource("1_db7d3")
+tunnel_noise = SubResource("FastNoiseLite_n5lto")
+tunnel_threshold = 0.1
+vertical_stretch = 1.0
+enable_chambers = false
+chamber_noise = SubResource("FastNoiseLite_4u3aj")
+chamber_threshold = 0.75
+min_surface_cover = 8

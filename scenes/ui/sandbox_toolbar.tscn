@@ -6,8 +6,8 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -496.0
-offset_top = -123.0
+offset_left = -520.0
+offset_top = -176.0
 offset_right = -32.0
 offset_bottom = -8.0
 grow_horizontal = 0
@@ -33,7 +33,74 @@ size_flags_horizontal = 3
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 13
 
+[node name="OreTunerBtn" type="Button" parent="VBoxContainer/TopRow" unique_id=1812001011]
+custom_minimum_size = Vector2(92, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "MINÉRIOS"
+
+[node name="TerrainRow" type="HBoxContainer" parent="VBoxContainer" unique_id=1812001001]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TerrainPresetLabel" type="Label" parent="VBoxContainer/TerrainRow" unique_id=1812001002]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "RELEVO"
+
+[node name="TerrainPresetSelect" type="OptionButton" parent="VBoxContainer/TerrainRow" unique_id=1812001003]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+
+[node name="LayersLabel" type="Label" parent="VBoxContainer/TerrainRow" unique_id=1812001009]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "CAMADAS"
+
+[node name="LayersSpin" type="SpinBox" parent="VBoxContainer/TerrainRow" unique_id=1812001010]
+custom_minimum_size = Vector2(82, 32)
+layout_mode = 2
+min_value = 1.0
+max_value = 100.0
+value = 64.0
+rounded = true
+
+[node name="SeedRow" type="HBoxContainer" parent="VBoxContainer" unique_id=1812001004]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeedLabel" type="Label" parent="VBoxContainer/SeedRow" unique_id=1812001005]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "SEED"
+
+[node name="SeedInput" type="LineEdit" parent="VBoxContainer/SeedRow" unique_id=1812001006]
+custom_minimum_size = Vector2(104, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+placeholder_text = "Ex: 1337"
+
+[node name="ApplySeedBtn" type="Button" parent="VBoxContainer/SeedRow" unique_id=1812001007]
+custom_minimum_size = Vector2(76, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "GERAR"
+
+[node name="RandomSeedBtn" type="Button" parent="VBoxContainer/SeedRow" unique_id=1812001008]
+custom_minimum_size = Vector2(104, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "NOVA SEED"
+
 [node name="HintLabel" type="Label" parent="VBoxContainer" unique_id=755989669]
+visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "WASD / Botão Dir.: Câmera  •  Scroll: Zoom  •  Esq.: Editar  •  Meio: Copiar Bloco"

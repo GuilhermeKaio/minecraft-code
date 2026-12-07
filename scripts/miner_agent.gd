@@ -134,10 +134,12 @@ func _play_anim(anim_name: String, custom_speed: float = 1.0, force_restart: boo
 
 
 func _kill_active_tween() -> void:
-	if _active_tween and _active_tween.is_valid():
-		_active_tween.finished.emit()
-		_active_tween.kill()
+	var tw: Tween = _active_tween
 	_active_tween = null
+	if tw and tw.is_valid():
+		tw.finished.emit()
+		if tw.is_valid():
+			tw.kill()
 
 
 func _kill_mining_tweens() -> void:
@@ -179,10 +181,36 @@ func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictio
 		}
 	else:
 		inventory = initial_inv.duplicate(true)
-	position = Vector3(float(grid_pos.x), float(grid_pos.y), 0.0)
+	position = _grid_to_render_pos(grid_pos)
 	_update_facing_visual()
 	_play_anim("idle")
+	_sync_world_streaming(true)
 	state_changed.emit()
+
+
+func _grid_to_render_pos(g: Vector2i) -> Vector3:
+	if world != null:
+		return world.grid_to_world(g, 0.0)
+	return Vector3(float(g.x), float(g.y), 0.0)
+
+
+## Returns true while a movement tween or progressive mining loop is actively running.
+func is_animating_action() -> bool:
+	if _active_mining_target != Vector2i(-1, -1):
+		return true
+	if _active_tween != null and _active_tween.is_valid() and _active_tween.is_running():
+		return true
+	return false
+
+
+## Applies a Floating Origin horizontal shift to the miner's 3D render position.
+func apply_origin_shift(delta_x: int) -> void:
+	position.x -= float(delta_x)
+
+
+func _sync_world_streaming(allow_origin_shift: bool = true) -> void:
+	if world != null and world.is_infinite_world:
+		world.update_streaming_focus(grid_pos.x, allow_origin_shift and not is_animating_action())
 
 
 func _update_facing_visual() -> void:
@@ -230,6 +258,7 @@ func _move_horizontal(dx: int) -> bool:
 		if token != _reset_token:
 			return false
 		await apply_gravity(token)
+		_sync_world_streaming()
 		state_changed.emit()
 		return true
 
@@ -241,6 +270,7 @@ func _move_horizontal(dx: int) -> bool:
 		await _tween_step_up(grid_pos, step_duration * 1.2, token)
 		if token != _reset_token:
 			return false
+		_sync_world_streaming()
 		state_changed.emit()
 		return true
 
@@ -268,6 +298,7 @@ func jump() -> bool:
 		await _tween_step_up(grid_pos, step_duration * 1.25, token)
 		if token != _reset_token:
 			return false
+		_sync_world_streaming()
 		state_changed.emit()
 		return true
 
@@ -277,6 +308,7 @@ func jump() -> bool:
 	if token != _reset_token:
 		return false
 	await apply_gravity(token)
+	_sync_world_streaming()
 	state_changed.emit()
 	return true
 
@@ -324,6 +356,7 @@ func _mine_offset(offset: Vector2i) -> bool:
 	inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
 
 	await apply_gravity(token)
+	_sync_world_streaming()
 	state_changed.emit()
 	return true
 
@@ -391,6 +424,7 @@ func _place_offset(offset: Vector2i, requested_type: String) -> bool:
 		return false
 
 	await apply_gravity(token)
+	_sync_world_streaming()
 	state_changed.emit()
 	return true
 
@@ -479,7 +513,7 @@ func _get_anim_speed(base_mult: float = 1.0) -> float:
 
 
 func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
-	var target_world := Vector3(float(target_grid.x), float(target_grid.y), 0.0)
+	var target_world: Vector3 = _grid_to_render_pos(target_grid)
 	if duration <= 0.001 or not is_inside_tree():
 		position = target_world
 		return
@@ -489,12 +523,13 @@ func _tween_to_grid(target_grid: Vector2i, duration: float, token: int) -> void:
 	_active_tween.tween_property(self, "position", target_world, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	if token == _reset_token:
-		position = target_world
+		_active_tween = null
+		position = _grid_to_render_pos(target_grid)
 		_play_anim("idle")
 
 
 func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
-	var target_world := Vector3(float(target_grid.x), float(target_grid.y), 0.0)
+	var target_world: Vector3 = _grid_to_render_pos(target_grid)
 	if duration <= 0.001 or not is_inside_tree():
 		position = target_world
 		return
@@ -506,7 +541,8 @@ func _tween_step_up(target_grid: Vector2i, duration: float, token: int) -> void:
 	_active_tween.tween_property(self, "position", target_world, duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	await _active_tween.finished
 	if token == _reset_token:
-		position = target_world
+		_active_tween = null
+		position = _grid_to_render_pos(target_grid)
 		_play_anim("idle")
 
 
@@ -520,6 +556,7 @@ func _tween_bump(bump_vec: Vector3, token: int) -> void:
 	_active_tween.tween_property(_visual_root, "position", Vector3.ZERO, step_duration * 0.45)
 	await _active_tween.finished
 	if token == _reset_token and _visual_root:
+		_active_tween = null
 		_visual_root.position = Vector3.ZERO
 		_play_anim("idle")
 
@@ -625,5 +662,6 @@ func _tween_place_block(target: Vector2i, token: int) -> void:
 	_active_tween.tween_property(block_node, "scale", Vector3.ONE, step_duration * 0.85).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await _active_tween.finished
 	if token == _reset_token and is_instance_valid(block_node):
+		_active_tween = null
 		block_node.scale = Vector3.ONE
 		_play_anim("idle")

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="OreDensityRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/ore_density_rule.gd" id="1_o2sx7"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_rbugv"]
+seed = 101
+frequency = 0.085
+fractal_octaves = 3
+
+[sub_resource type="Curve" id="Curve_3ivbe"]
+_data = [Vector2(0, 0.55), 0.0, 0.0, 0, 0, Vector2(0.45, 0.95), 0.0, 0.0, 0, 0, Vector2(0.8, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.7), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_o2sx7")
+density_noise = SubResource("FastNoiseLite_rbugv")
+min_density_threshold = 0.28
+spawn_chance_at_peak = 0.25
+density_exponent = 1.25
+depth_curve = SubResource("Curve_3ivbe")
+min_vein_spacing = 8
+min_guaranteed_blocks = 80

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="OreDensityRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/ore_density_rule.gd" id="1_kbtrl"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_mb5cb"]
+seed = 202
+frequency = 0.095
+fractal_octaves = 3
+
+[sub_resource type="Curve" id="Curve_ijbxn"]
+_data = [Vector2(0, 0.55), 0.0, 0.0, 0, 0, Vector2(0.35, 1), 0.0, 0.0, 0, 0, Vector2(0.75, 0.85), 0.0, 0.0, 0, 0, Vector2(1, 0.3), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_kbtrl")
+block_id = "gold"
+display_name = "Ouro"
+priority = 20
+seed_salt = 202
+density_noise = SubResource("FastNoiseLite_mb5cb")
+min_density_threshold = 0.3
+spawn_chance_at_peak = 0.23
+density_exponent = 1.3
+min_y = 2
+max_y = 22
+min_depth_below_surface = 6
+depth_curve = SubResource("Curve_ijbxn")
+min_vein_size = 2
+min_vein_spacing = 10
+min_guaranteed_blocks = 36

@@ -11,6 +11,13 @@ extends Resource
 @export_group("Mundo e Miner")
 ## Se true, usa o mapa padrao de VoxelWorld e aplica custom_blocks por cima.
 @export var use_default_sandbox: bool = true
+## Se true, gera o terreno proceduralmente usando TerrainConfig e world_seed.
+@export var use_procedural_terrain: bool = false
+@export var terrain_config: TerrainConfig = null
+## Seed usada na geracao procedural (0 = sorteia uma seed aleatoria ao carregar).
+@export var world_seed: int = 0
+## Se true, posiciona o minerador automaticamente na superficie real da seed.
+@export var auto_spawn_on_surface: bool = true
 ## Blocos extras ou sobrescritos no formato { Vector2i(x, y): "gold" }.
 @export var custom_blocks: Dictionary = {}
 @export var spawn_pos: Vector2i = VoxelWorld.SPAWN_POS

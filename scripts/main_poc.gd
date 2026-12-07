@@ -6,6 +6,11 @@ const LEVEL_RESOURCE_PATHS: Array[String] = [
 	"res://levels/level_03.tres",
 	"res://levels/level_04.tres",
 ]
+const TERRAIN_PRESET_PATHS: Array[String] = [
+	"res://resources/terrain/rolling_hills.tres",
+	"res://resources/terrain/alpine_peaks.tres",
+	"res://resources/terrain/flat_plains.tres",
+]
 
 const LIGHT_THEME: Theme = preload("res://themes/light_theme.tres")
 const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
@@ -90,6 +95,14 @@ var _miner_info_label: Label
 var _pos_badge: Label
 var _inventory_flow: HFlowContainer
 var _brush_select: OptionButton
+var _terrain_preset_select: OptionButton
+var _layers_spin: SpinBox
+var _seed_input: LineEdit
+var _apply_seed_btn: Button
+var _random_seed_btn: Button
+var _ore_tuner_btn: Button
+var _ore_tuner_panel: OreTunerPanel
+var _syncing_terrain_ui: bool = false
 var _section_labels: Array[Label] = []
 var _hint_label: Label
 var _resize_handle: Label
@@ -110,6 +123,8 @@ var _error_line: int = -1             # 0-based line index in CodeEdit
 var _prev_inventory: Dictionary = {}
 var _levels: Array[LevelDefinition] = []
 var _current_level: LevelDefinition
+var _terrain_presets: Array[TerrainConfig] = []
+var _active_terrain_preset_idx: int = 0
 var _run_start_inventory: Dictionary = {}
 var _level_desc_label: Label
 var _level_results: Dictionary = {} # level_id -> {"score": int, "stars": int}
@@ -252,6 +267,22 @@ func voltar_superficie(altura_base):
 voltar_superficie(29)
 print("Chegou na superficie em:", get_pos())
 """
+	},
+	{
+		"title": "Andar para Sempre",
+		"code": """# Anda infinitamente para a direita para testar a geracao de chunks
+while(true):
+	if move_right():
+		continue
+	if inspect_up() not in ["air", "bedrock"]:
+		mine_up()
+	if place_down("any"):
+		continue
+	if inspect_right() not in ["air", "bedrock"]:
+		mine_right()
+	elif inspect_down() not in ["air", "bedrock"]:
+		mine_down()
+"""
 	}
 ]
 
@@ -266,6 +297,7 @@ func _ready() -> void:
 	_setup_world_and_miner()
 	_setup_hover_cursor()
 	_setup_levels()
+	_setup_terrain_presets()
 	_setup_ui()
 	_apply_theme()
 
@@ -276,8 +308,8 @@ func _ready() -> void:
 
 	if _is_creative_mode:
 		_current_level = null
-		world.reset_world()
-		miner.reset_state(VoxelWorld.SPAWN_POS)
+		var initial_seed: int = _terrain_presets[0].default_seed if not _terrain_presets.is_empty() else 1337
+		_generate_creative_terrain(0, initial_seed)
 	_load_preset(0)
 	_update_miner_info()
 
@@ -295,6 +327,17 @@ func _setup_levels() -> void:
 			var loaded := load(res_path) as LevelDefinition
 			if loaded != null:
 				_levels.append(loaded)
+
+
+func _setup_terrain_presets() -> void:
+	_terrain_presets.clear()
+	for res_path: String in TERRAIN_PRESET_PATHS:
+		if ResourceLoader.exists(res_path):
+			var loaded := load(res_path) as TerrainConfig
+			if loaded != null:
+				_terrain_presets.append(loaded)
+	if _terrain_presets.is_empty():
+		_terrain_presets.append(TerrainConfig.new())
 
 
 func _setup_typography() -> void:
@@ -349,6 +392,8 @@ func _setup_world_and_miner() -> void:
 	world = VoxelWorld.new()
 	world.name = "VoxelWorld"
 	add_child(world)
+	world.origin_shifted.connect(_on_world_origin_shifted)
+	world.chunks_changed.connect(_on_world_chunks_changed)
 
 	miner = MinerAgent.new()
 	miner.name = "MinerAgent"
@@ -356,8 +401,28 @@ func _setup_world_and_miner() -> void:
 	add_child(miner)
 	miner.state_changed.connect(_update_miner_info)
 	if camera:
+		camera.world = world
 		camera.follow_target = miner
 		camera.lock_changed.connect(_on_camera_lock_changed)
+
+
+func _process(_delta: float) -> void:
+	if world != null and world.is_infinite_world and miner != null:
+		world.update_streaming_focus(miner.grid_pos.x, not miner.is_animating_action())
+
+
+func _on_world_origin_shifted(delta_x: int, _new_origin_offset_x: int) -> void:
+	if miner:
+		miner.apply_origin_shift(delta_x)
+	if camera:
+		camera.apply_origin_shift(delta_x)
+	if _hover_cursor:
+		_hover_cursor.position.x -= float(delta_x)
+
+
+func _on_world_chunks_changed(telemetry: Dictionary) -> void:
+	if _ore_tuner_panel and _ore_tuner_panel.visible and world != null:
+		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, telemetry)
 
 
 func _setup_hover_cursor() -> void:
@@ -462,6 +527,36 @@ func _setup_ui() -> void:
 		_selected_brush_block = _brush_select.get_item_text(idx)
 	)
 	_attach_tactile_feedback(_brush_select)
+
+	_ore_tuner_btn = _sandbox_panel.get_node_or_null("VBoxContainer/TopRow/OreTunerBtn") as Button
+	if _ore_tuner_btn:
+		_ore_tuner_btn.pressed.connect(_on_toggle_ore_tuner)
+		_attach_tactile_feedback(_ore_tuner_btn)
+
+	var terrain_preset_lbl := _sandbox_panel.get_node("VBoxContainer/TerrainRow/TerrainPresetLabel") as Label
+	_terrain_preset_select = _sandbox_panel.get_node("VBoxContainer/TerrainRow/TerrainPresetSelect") as OptionButton
+	_terrain_preset_select.clear()
+	for preset: TerrainConfig in _terrain_presets:
+		_terrain_preset_select.add_item(preset.display_name)
+	_terrain_preset_select.item_selected.connect(_on_terrain_preset_selected)
+	_attach_tactile_feedback(_terrain_preset_select)
+
+	var layers_lbl := _sandbox_panel.get_node("VBoxContainer/TerrainRow/LayersLabel") as Label
+	_layers_spin = _sandbox_panel.get_node("VBoxContainer/TerrainRow/LayersSpin") as SpinBox
+	if world:
+		_layers_spin.value = float(world.bg_layer_count)
+	_layers_spin.value_changed.connect(_on_layers_changed)
+
+	var seed_lbl := _sandbox_panel.get_node("VBoxContainer/SeedRow/SeedLabel") as Label
+	_seed_input = _sandbox_panel.get_node("VBoxContainer/SeedRow/SeedInput") as LineEdit
+	_seed_input.text_submitted.connect(_on_seed_submitted)
+	_apply_seed_btn = _sandbox_panel.get_node("VBoxContainer/SeedRow/ApplySeedBtn") as Button
+	_apply_seed_btn.pressed.connect(_on_apply_seed_pressed)
+	_attach_tactile_feedback(_apply_seed_btn)
+	_random_seed_btn = _sandbox_panel.get_node("VBoxContainer/SeedRow/RandomSeedBtn") as Button
+	_random_seed_btn.pressed.connect(_on_random_seed_pressed)
+	_attach_tactile_feedback(_random_seed_btn)
+
 	_hint_label = _sandbox_panel.get_node("VBoxContainer/HintLabel") as Label
 
 	# 3. Bottom-Left Camera Toolbar (instanced from res://scenes/ui/camera_toolbar.tscn)
@@ -513,6 +608,11 @@ func _setup_ui() -> void:
 	# 7. Pause Menu & Options Modal
 	_pause_menu = _ui_root.get_node_or_null("PauseMenu") as PauseMenu
 	_options_modal = _ui_root.get_node_or_null("OptionsModal") as OptionsModal
+	_ore_tuner_panel = _ui_root.get_node_or_null("OreTunerPanel") as OreTunerPanel
+	if _ore_tuner_panel:
+		_ore_tuner_panel.rules_modified.connect(_on_ore_tuner_modified)
+		_ore_tuner_panel.caves_modified.connect(_on_caves_tuner_modified)
+		_ore_tuner_panel.shading_modified.connect(_on_shading_tuner_modified)
 	if _pause_menu:
 		_pause_menu.restart_requested.connect(_on_reset_pressed)
 		_pause_menu.menu_requested.connect(_on_return_to_menu_pressed)
@@ -527,7 +627,7 @@ func _setup_ui() -> void:
 				_pause_menu.open_pause()
 		)
 
-	_section_labels = [preset_lbl, _level_desc_label, inv_title, _resize_handle, brush_lbl, zoom_lbl]
+	_section_labels = [preset_lbl, _level_desc_label, inv_title, _resize_handle, brush_lbl, terrain_preset_lbl, layers_lbl, seed_lbl, zoom_lbl]
 	_configure_mode_ui()
 
 
@@ -703,6 +803,36 @@ func _apply_theme() -> void:
 					sb.content_margin_top = 4.0
 					sb.content_margin_bottom = 6.0 if state == "pressed" else 8.0
 	_style_button(_brush_select, false, false)
+	if _ore_tuner_btn:
+		_style_button(_ore_tuner_btn, false, false)
+	if _ore_tuner_panel:
+		var tuner_box := _make_kenney_panel_box(14, 14, 18)
+		var tuner_line_normal := _make_tex_box(GREY_LINE_TEX, 8, 4, 4, false, Color.WHITE)
+		var tuner_line_focus := _make_tex_box(GREY_LINE_TEX, 8, 4, 4, false, Color(0.95, 0.99, 0.97, 1.0))
+		_ore_tuner_panel.apply_theme_styles(p, tuner_box, Callable(self, "_style_button"), tuner_line_normal, tuner_line_focus)
+	if _terrain_preset_select:
+		_style_button(_terrain_preset_select, false, false)
+	if _apply_seed_btn:
+		_style_button(_apply_seed_btn, false, false)
+	if _random_seed_btn:
+		_style_button(_random_seed_btn, true, false)
+	if _seed_input:
+		var input_normal := _make_tex_box(GREY_LINE_TEX, 10, 6, 6, false, Color.WHITE)
+		var input_focus := _make_tex_box(GREY_LINE_TEX, 10, 6, 6, false, Color(0.95, 0.99, 0.97, 1.0))
+		_seed_input.add_theme_stylebox_override("normal", input_normal)
+		_seed_input.add_theme_stylebox_override("focus", input_focus)
+		_seed_input.add_theme_color_override("font_color", p["text_primary"])
+		_seed_input.add_theme_color_override("font_placeholder_color", p["text_secondary"])
+		_seed_input.add_theme_color_override("caret_color", p["accent"])
+	if _layers_spin:
+		var spin_edit := _layers_spin.get_line_edit()
+		if spin_edit:
+			var spin_normal := _make_tex_box(GREY_LINE_TEX, 8, 6, 6, false, Color.WHITE)
+			var spin_focus := _make_tex_box(GREY_LINE_TEX, 8, 6, 6, false, Color(0.95, 0.99, 0.97, 1.0))
+			spin_edit.add_theme_stylebox_override("normal", spin_normal)
+			spin_edit.add_theme_stylebox_override("focus", spin_focus)
+			spin_edit.add_theme_color_override("font_color", p["text_primary"])
+			spin_edit.add_theme_color_override("caret_color", p["accent"])
 	_style_button(_run_btn, not _is_running, _is_running)
 	if _center_miner_btn:
 		_style_button(_center_miner_btn, false, false)
@@ -1039,7 +1169,10 @@ func _load_preset(index: int) -> void:
 		if world:
 			world.load_level(_current_level)
 		if miner:
-			miner.reset_state(_current_level.spawn_pos, _current_level.get_initial_inventory_copy())
+			var resolved_spawn: Vector2i = world.get_spawn_pos() if world else _current_level.spawn_pos
+			miner.reset_state(resolved_spawn, _current_level.get_initial_inventory_copy())
+		if camera and _current_level.use_procedural_terrain and world:
+			camera.center_on(world.get_spawn_pos(), true)
 		_prev_inventory = {}
 		_apply_code_edit_styles()
 		_set_status("READY", "Pronto para executar a fase.", _get_palette()["text_primary"], false)
@@ -1275,6 +1408,153 @@ func _show_level_evaluation(exec_res: Dictionary) -> void:
 		_show_level_complete_popup(int(eval_res["stars"]), int(eval_res["score"]), false)
 
 
+func _commit_layers_spin_if_editing() -> void:
+	if _layers_spin == null:
+		return
+	var line: LineEdit = _layers_spin.get_line_edit()
+	if line != null and line.has_focus():
+		var prev_sync: bool = _syncing_terrain_ui
+		_syncing_terrain_ui = true
+		_layers_spin.apply()
+		_syncing_terrain_ui = prev_sync
+
+
+func _on_terrain_preset_selected(index: int) -> void:
+	if _syncing_terrain_ui or not _is_creative_mode or index < 0 or index >= _terrain_presets.size():
+		return
+	_commit_layers_spin_if_editing()
+	var seed_val: int = _parse_seed_input(_seed_input.text) if _seed_input else world.current_seed
+	_generate_creative_terrain(index, seed_val)
+
+
+func _on_layers_changed(new_value: float) -> void:
+	if _syncing_terrain_ui or not _is_creative_mode or world == null:
+		return
+	world.bg_layer_count = clampi(int(round(new_value)), 1, VoxelWorld.MAX_BG_LAYER_COUNT)
+	var seed_val: int = _parse_seed_input(_seed_input.text) if _seed_input else world.current_seed
+	_generate_creative_terrain(_active_terrain_preset_idx, seed_val)
+
+
+func _on_seed_submitted(_new_text: String) -> void:
+	_on_apply_seed_pressed()
+
+
+func _on_apply_seed_pressed() -> void:
+	if not _is_creative_mode:
+		return
+	_commit_layers_spin_if_editing()
+	var seed_val: int = _parse_seed_input(_seed_input.text) if _seed_input else world.current_seed
+	_generate_creative_terrain(_active_terrain_preset_idx, seed_val)
+
+
+func _on_random_seed_pressed() -> void:
+	if not _is_creative_mode:
+		return
+	_commit_layers_spin_if_editing()
+	var new_seed: int = randi_range(1, 999999)
+	_generate_creative_terrain(_active_terrain_preset_idx, new_seed)
+
+
+func _parse_seed_input(raw_text: String) -> int:
+	var trimmed: String = raw_text.strip_edges()
+	if trimmed.is_empty():
+		return world.current_seed if world else 1337
+	if trimmed.is_valid_int():
+		var parsed: int = absi(trimmed.to_int())
+		return parsed if parsed > 0 else 1
+	return (absi(trimmed.hash()) % 999999) + 1
+
+
+func _generate_creative_terrain(preset_idx: int, seed_value: int) -> void:
+	if world == null or miner == null or _terrain_presets.is_empty():
+		return
+	var safe_idx: int = clampi(preset_idx, 0, _terrain_presets.size() - 1)
+	_active_terrain_preset_idx = safe_idx
+	var preset: TerrainConfig = _terrain_presets[safe_idx]
+
+	_run_session_id += 1
+	if interpreter:
+		interpreter.stop()
+	_is_running = false
+	_has_error_state = false
+	_clear_code_highlights()
+	if _run_btn:
+		_run_btn.text = "▶ Run"
+		_style_button(_run_btn, true, false)
+	_apply_code_edit_styles()
+
+	if _layers_spin:
+		world.bg_layer_count = clampi(int(round(_layers_spin.value)), 1, VoxelWorld.MAX_BG_LAYER_COUNT)
+
+	var spawn: Vector2i = world.generate_procedural_world(preset, seed_value)
+	miner.reset_state(spawn)
+	if camera:
+		camera.center_on(spawn, true)
+	_syncing_terrain_ui = true
+	if _seed_input:
+		_seed_input.text = str(world.current_seed)
+	if _terrain_preset_select and _terrain_preset_select.selected != safe_idx:
+		_terrain_preset_select.select(safe_idx)
+	if _layers_spin and int(round(_layers_spin.value)) != world.bg_layer_count:
+		_layers_spin.value = float(world.bg_layer_count)
+	_syncing_terrain_ui = false
+	if _ore_tuner_panel and _ore_tuner_panel.visible:
+		if preset.ore_rules.is_empty():
+			preset.ore_rules = preset.get_effective_ore_rules()
+		if preset.cave_config == null:
+			preset.cave_config = preset.get_effective_cave_config()
+		_ore_tuner_panel.bind_config(preset, preset.ore_rules, preset.cave_config)
+		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, world.get_chunk_telemetry())
+	_prev_inventory = {}
+	_update_miner_info()
+	_set_status("READY", "Terreno gerado: %s (Seed %d • %d camadas)." % [preset.display_name, world.current_seed, world.bg_layer_count], _get_palette()["text_primary"], false)
+
+
+func _on_toggle_ore_tuner() -> void:
+	if not _is_creative_mode or _ore_tuner_panel == null or world == null:
+		return
+	_ore_tuner_panel.visible = not _ore_tuner_panel.visible
+	if _ore_tuner_panel.visible:
+		var cfg: TerrainConfig = world.active_terrain_config
+		if cfg == null and not _terrain_presets.is_empty():
+			cfg = _terrain_presets[_active_terrain_preset_idx]
+		if cfg != null:
+			if cfg.ore_rules.is_empty():
+				cfg.ore_rules = cfg.get_effective_ore_rules()
+			if cfg.cave_config == null:
+				cfg.cave_config = cfg.get_effective_cave_config()
+			_ore_tuner_panel.bind_config(cfg, cfg.ore_rules, cfg.cave_config)
+		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, world.get_chunk_telemetry())
+
+
+func _on_ore_tuner_modified() -> void:
+	if not _is_creative_mode or world == null:
+		return
+	world.regenerate_ores_only()
+	if _ore_tuner_panel != null:
+		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, world.get_chunk_telemetry())
+
+
+func _on_caves_tuner_modified() -> void:
+	if not _is_creative_mode or world == null:
+		return
+	world.reset_world()
+	if miner != null:
+		miner.reset_state(world.get_spawn_pos())
+	if camera != null and world.is_procedural_world:
+		camera.center_on(world.get_spawn_pos(), true)
+	if _ore_tuner_panel != null:
+		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, world.get_chunk_telemetry())
+
+
+func _on_shading_tuner_modified() -> void:
+	if not _is_creative_mode or world == null:
+		return
+	var cfg: TerrainConfig = world.active_terrain_config
+	var cave_cfg: CaveConfig = cfg.cave_config if cfg != null else null
+	world.apply_cave_shading_from_config(cave_cfg)
+
+
 func _on_reset_pressed() -> void:
 	_run_session_id += 1
 	interpreter.stop()
@@ -1286,10 +1566,12 @@ func _on_reset_pressed() -> void:
 	_apply_code_edit_styles()
 	if _current_level != null:
 		world.load_level(_current_level)
-		miner.reset_state(_current_level.spawn_pos, _current_level.get_initial_inventory_copy())
+		miner.reset_state(world.get_spawn_pos(), _current_level.get_initial_inventory_copy())
 	else:
 		world.reset_world()
-		miner.reset_state(VoxelWorld.SPAWN_POS)
+		miner.reset_state(world.get_spawn_pos())
+	if camera and world.is_procedural_world:
+		camera.center_on(world.get_spawn_pos(), true)
 	_prev_inventory = {}
 	_set_status("READY", "Mapa e Miner restaurados para o estado inicial.", _get_palette()["text_primary"], false)
 	_update_miner_info()
@@ -1475,6 +1757,10 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
 			_change_editor_font_size(-2)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		if _is_creative_mode:
+			_on_toggle_ore_tuner()
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1494,8 +1780,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hide_hover_feedback()
 		else:
 			_hovered_grid = camera.screen_to_grid(mm.position)
-			if _hovered_grid.x >= 0 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH and _hovered_grid.y >= 0 and _hovered_grid.y < VoxelWorld.WORLD_HEIGHT:
-				var in_editable_bounds: bool = _hovered_grid.x >= 1 and _hovered_grid.x < VoxelWorld.WORLD_WIDTH - 1 and _hovered_grid.y >= 1
+			if world.is_pos_in_bounds(_hovered_grid):
+				var in_editable_bounds: bool = world.is_pos_editable(_hovered_grid)
 				_hover_cursor.visible = _is_creative_mode and in_editable_bounds
 				_hover_cursor.position = world.grid_to_world(_hovered_grid, 0.0)
 				_update_hover_tooltip(_hovered_grid, mm.position)
@@ -1511,7 +1797,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 			if _is_creative_mode:
 				var click_grid: Vector2i = camera.screen_to_grid(mb.position)
-				if click_grid.x >= 1 and click_grid.x < VoxelWorld.WORLD_WIDTH - 1 and click_grid.y >= 1 and click_grid.y < VoxelWorld.WORLD_HEIGHT:
+				if world.is_pos_editable(click_grid):
 					if not miner.occupies_cell(click_grid):
 						var existing: String = world.get_block(click_grid)
 						if existing == "air":
@@ -1525,9 +1811,10 @@ func _unhandled_input(event: InputEvent) -> void:
 						_update_hover_tooltip(click_grid, mb.position)
 		elif _is_creative_mode and mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
 			var pick_grid: Vector2i = camera.screen_to_grid(mb.position)
-			var picked_block: String = world.get_block(pick_grid)
-			if picked_block != "air" and picked_block != "bedrock":
-				_select_brush_block(picked_block)
+			if world.is_pos_in_bounds(pick_grid):
+				var picked_block: String = world.get_block(pick_grid)
+				if picked_block != "air" and picked_block != "bedrock":
+					_select_brush_block(picked_block)
 
 	camera.handle_world_input(event)
 
