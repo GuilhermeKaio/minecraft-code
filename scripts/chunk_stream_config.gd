@@ -4,8 +4,8 @@ extends Resource
 
 @export_group("Chunks")
 @export_range(8, 64) var chunk_width: int = 16
-@export_range(2, 12) var load_radius: int = 5
-@export_range(3, 16) var unload_radius: int = 7
+@export_range(2, 12) var load_radius: int = 4
+@export_range(3, 16) var unload_radius: int = 6
 @export_range(1, 8) var max_commits_per_frame: int = 1
 
 @export_group("Cross-Chunk Halo & Spawn")
@@ -16,7 +16,7 @@ extends Resource
 @export_group("Floating Origin & Camera Leash")
 @export_range(64, 2048) var floating_origin_threshold: int = 256
 @export_range(4.0, 64.0) var camera_leash_x: float = 24.0
-@export_range(24.0, 95.0) var max_camera_z: float = 60.0
+@export_range(24.0, 95.0) var max_camera_z: float = 56.0
 @export_range(0.0, 16.0) var camera_frustum_margin: float = 2.0
 
 

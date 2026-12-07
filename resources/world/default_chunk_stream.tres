@@ -5,13 +5,13 @@
 [resource]
 script = ExtResource("1_chunk_cfg")
 chunk_width = 16
-load_radius = 5
-unload_radius = 7
+load_radius = 4
+unload_radius = 6
 max_commits_per_frame = 1
 cave_halo_columns = 6
 ore_halo_columns = 4
 spawn_guarantee_radius_chunks = 2
 floating_origin_threshold = 256
 camera_leash_x = 24.0
-max_camera_z = 60.0
+max_camera_z = 56.0
 camera_frustum_margin = 2.0

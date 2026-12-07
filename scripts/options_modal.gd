@@ -25,12 +25,18 @@ const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle
 @onready var _music_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MusicSlider
 @onready var _sfx_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/SfxSlider
 @onready var _mute_check: CheckButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/AudioGrid/MuteBox/MuteCheck
+@onready var _video_grid: GridContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid
+@onready var _quality_select: OptionButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/QualitySelect
+@onready var _shadows_check: CheckButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/ShadowsBox/ShadowsCheck
+@onready var _render_scale_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleSlider
+@onready var _render_scale_value_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleValueLabel
 @onready var _placeholder_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/PlaceholderLabel
 @onready var _cancel_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/CancelButton
 @onready var _apply_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/ApplyButton
 
 var _snapshot: Dictionary = {}
 var _active_tab: int = 0
+var _syncing_video: bool = false
 
 
 func _ready() -> void:
@@ -38,6 +44,7 @@ func _ready() -> void:
 	visible = false
 	_ensure_bus("Music")
 	_ensure_bus("SFX")
+	_setup_video_controls()
 	_apply_styles()
 
 	_backdrop.gui_input.connect(func(event: InputEvent) -> void:
@@ -53,21 +60,84 @@ func _ready() -> void:
 	_sfx_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("SFX", v))
 	_mute_check.toggled.connect(func(m: bool) -> void: AudioServer.set_bus_mute(0, m))
 
+	_quality_select.item_selected.connect(_on_quality_preset_selected)
+	_shadows_check.toggled.connect(func(_v: bool) -> void: _on_custom_video_changed())
+	_render_scale_slider.value_changed.connect(func(v: float) -> void:
+		_render_scale_value_lbl.text = "%d%%" % roundi(v * 100.0)
+		_on_custom_video_changed()
+	)
+
 	_cancel_btn.pressed.connect(_cancel_and_close)
 	_apply_btn.pressed.connect(_apply_and_close)
 
 
+func _setup_video_controls() -> void:
+	_quality_select.clear()
+	_quality_select.add_item("Baixo (Mais FPS)")
+	_quality_select.add_item("Médio (Padrão)")
+	_quality_select.add_item("Alto")
+	_quality_select.add_item("Personalizado")
+
+
+func _sync_video_ui_from_session() -> void:
+	var session := get_node_or_null("/root/GameSession")
+	_syncing_video = true
+	if session != null:
+		_quality_select.select(clampi(int(session.quality_preset), 0, 3))
+		_shadows_check.set_pressed_no_signal(bool(session.shadows_enabled))
+		_render_scale_slider.set_value_no_signal(float(session.render_scale_3d))
+		_render_scale_value_lbl.text = "%d%%" % roundi(float(session.render_scale_3d) * 100.0)
+	_syncing_video = false
+
+
+func _on_quality_preset_selected(idx: int) -> void:
+	if _syncing_video:
+		return
+	var session := get_node_or_null("/root/GameSession")
+	if session == null:
+		return
+	if idx < 3:
+		session.apply_quality_preset(idx, true)
+		_sync_video_ui_from_session()
+	else:
+		_on_custom_video_changed()
+
+
+func _on_custom_video_changed() -> void:
+	if _syncing_video:
+		return
+	var session := get_node_or_null("/root/GameSession")
+	if session == null:
+		return
+	_syncing_video = true
+	_quality_select.select(3)
+	_syncing_video = false
+	session.set_graphics_settings(
+		3,
+		_shadows_check.button_pressed,
+		int(session.bg_layer_count),
+		_render_scale_slider.value,
+		true
+	)
+
+
 func open_options() -> void:
+	var session := get_node_or_null("/root/GameSession")
 	_snapshot = {
 		"master": _get_bus_linear("Master"),
 		"music": _get_bus_linear("Music"),
 		"sfx": _get_bus_linear("SFX"),
 		"mute": AudioServer.is_bus_mute(0),
+		"quality_preset": int(session.quality_preset) if session != null else 1,
+		"shadows_enabled": bool(session.shadows_enabled) if session != null else true,
+		"bg_layer_count": int(session.bg_layer_count) if session != null else 24,
+		"render_scale_3d": float(session.render_scale_3d) if session != null else 1.0,
 	}
 	_master_slider.set_value_no_signal(_snapshot["master"])
 	_music_slider.set_value_no_signal(_snapshot["music"])
 	_sfx_slider.set_value_no_signal(_snapshot["sfx"])
 	_mute_check.set_pressed_no_signal(_snapshot["mute"])
+	_sync_video_ui_from_session()
 	_select_tab(0)
 	visible = true
 	_wrapper.pivot_offset = _wrapper.size * 0.5
@@ -85,6 +155,15 @@ func _cancel_and_close() -> void:
 		_set_bus_linear("Music", _snapshot["music"])
 		_set_bus_linear("SFX", _snapshot["sfx"])
 		AudioServer.set_bus_mute(0, _snapshot["mute"])
+		var session := get_node_or_null("/root/GameSession")
+		if session != null:
+			session.set_graphics_settings(
+				int(_snapshot["quality_preset"]),
+				bool(_snapshot["shadows_enabled"]),
+				int(_snapshot["bg_layer_count"]),
+				float(_snapshot["render_scale_3d"]),
+				true
+			)
 	visible = false
 	closed.emit()
 
@@ -105,7 +184,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _select_tab(idx: int) -> void:
 	_active_tab = idx
 	_audio_grid.visible = (idx == 0)
-	_placeholder_lbl.visible = (idx != 0)
+	_video_grid.visible = (idx == 1)
+	_placeholder_lbl.visible = (idx == 2)
 	_style_tab(_audio_tab, idx == 0)
 	_style_tab(_video_tab, idx == 1)
 	_style_tab(_controls_tab, idx == 2)
@@ -232,5 +312,16 @@ func _apply_styles() -> void:
 	_style_slider(_master_slider)
 	_style_slider(_music_slider)
 	_style_slider(_sfx_slider)
+	_style_slider(_render_scale_slider)
 	_mute_check.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_shadows_check.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_render_scale_value_lbl.add_theme_color_override("font_color", Color("#1A1A1A"))
+	for child: Node in _video_grid.get_children():
+		if child is Label:
+			(child as Label).add_theme_color_override("font_color", Color("#1A1A1A"))
+	_quality_select.add_theme_stylebox_override("normal", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color.WHITE))
+	_quality_select.add_theme_stylebox_override("hover", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color(0.95, 0.98, 0.97, 1.0)))
+	_quality_select.add_theme_stylebox_override("pressed", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color(0.92, 0.94, 0.95, 1.0)))
+	_quality_select.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_quality_select.add_theme_color_override("font_hover_color", Color("#1A1A1A"))
 	_placeholder_lbl.add_theme_color_override("font_color", Color("#2E403B"))

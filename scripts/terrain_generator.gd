@@ -310,7 +310,8 @@ static func build_thread_safe_context(
 	bg_layer_count: int,
 	stream_cfg: ChunkStreamConfig,
 	collected_keys: Dictionary = {},
-	generation_id: int = 0
+	generation_id: int = 0,
+	block_palette: Dictionary = {}
 ) -> Dictionary:
 	var cfg: TerrainConfig = config if config != null else TerrainConfig.new()
 	var scfg: ChunkStreamConfig = stream_cfg if stream_cfg != null else ChunkStreamConfig.new()
@@ -376,6 +377,15 @@ static func build_thread_safe_context(
 			"cave_wall_ore_bonus": cave_cfg.cave_wall_ore_bonus,
 		}
 
+	var resolved_palette: Dictionary = block_palette.duplicate(true)
+	if resolved_palette.is_empty():
+		for bid: String in VoxelWorld.BLOCK_COLORS.keys():
+			var c: Color = VoxelWorld.BLOCK_COLORS[bid]
+			resolved_palette[bid] = {
+				"color": c.srgb_to_linear(),
+				"top_highlight": 0.12 if bid == "grass" else 0.04,
+			}
+
 	return {
 		"generation_id": generation_id,
 		"seed": seed_value,
@@ -386,6 +396,7 @@ static func build_thread_safe_context(
 		"ore_halo_columns": scfg.ore_halo_columns,
 		"spawn_guarantee_radius_chunks": scfg.spawn_guarantee_radius_chunks,
 		"max_ore_spacing": max_ore_spacing,
+		"block_palette": resolved_palette,
 		"height_noise_params": extract_noise_params(cfg.height_noise, seed_value, {
 			"frequency": 0.022,
 			"fractal_octaves": 4,
@@ -604,6 +615,16 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		if pos_key.x >= x_start and pos_key.x <= x_end:
 			chunk_fg_blocks[pos_key] = ext_fg_blocks[pos_key]
 
+	# 7. Build face-culled FG & BG ArrayMesh surface arrays inside the worker thread
+	var palette: Dictionary = ctx.get("block_palette", {})
+	var fg_mesh_arrays: Array = VoxelMeshBuilder.build_fg_mesh_arrays(
+		chunk_fg_blocks, x_start, chunk_width, palette, ext_fg_blocks
+	)
+	var bg_mesh_arrays: Array = VoxelMeshBuilder.build_bg_mesh_arrays(
+		chunk_bg_blocks, chunk_surface_heights, bg_layer_heights_halo1,
+		ext_carved_fg, x_start, chunk_width, palette
+	)
+
 	return {
 		"generation_id": int(ctx.get("generation_id", 0)),
 		"chunk_x": chunk_x,
@@ -617,4 +638,6 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		"ore_counts": ore_counts,
 		"vein_counts": vein_counts,
 		"cave_stats": cave_stats,
+		"fg_mesh_arrays": fg_mesh_arrays,
+		"bg_mesh_arrays": bg_mesh_arrays,
 	}

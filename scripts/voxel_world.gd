@@ -14,7 +14,7 @@ const SPAWN_POS: Vector2i = Vector2i(int(WORLD_WIDTH * 0.5), BASE_SURFACE_Y + 1)
 const BLOCK_CRACK_OVERLAY_SCENE: PackedScene = preload("res://scenes/effects/block_crack_overlay.tscn")
 const DEFAULT_TERRAIN_CONFIG_PATH: String = "res://resources/terrain/rolling_hills.tres"
 const DEFAULT_CHUNK_STREAM_CONFIG_PATH: String = "res://resources/world/default_chunk_stream.tres"
-const DEFAULT_BG_LAYER_COUNT: int = 64
+const DEFAULT_BG_LAYER_COUNT: int = 24
 const MAX_BG_LAYER_COUNT: int = 100
 const STATIC_SANDBOX_BG_LAYERS: int = 3
 const BREAK_PARTICLE_POOL_SIZE: int = 4
@@ -85,11 +85,18 @@ var _custom_level_blocks: Dictionary = {}  # int chunk_x -> Dictionary { Vector2
 var _generation_id: int = 0
 var _stream_context: Dictionary = {}
 var _last_stream_center_chunk: int = 0
+var _last_stream_focus_x: int = 0
+var _stream_window_dirty: bool = true
+var shadows_enabled: bool = true
 
 var _cube_mesh: BoxMesh
 var _particle_mesh: BoxMesh
 var _particle_mat: StandardMaterial3D
 var _block_shader: Shader
+var _chunk_shader: Shader
+var _fg_chunk_material: ShaderMaterial
+var _bg_chunk_material: ShaderMaterial
+var _block_palette: Dictionary = {}
 var _fg_materials: Dictionary = {}
 var _bg_materials: Dictionary = {}
 
@@ -283,12 +290,89 @@ void fragment() {
 }
 """
 
+	_chunk_shader = Shader.new()
+	_chunk_shader.code = """
+shader_type spatial;
+
+uniform float border_width : hint_range(0.0, 0.2) = 0.045;
+uniform float border_darken_mult : hint_range(0.0, 1.0) = 0.38;
+uniform bool is_background = false;
+uniform float bg_max_layers = 24.0;
+uniform vec4 bg_fog_color : source_color = vec4(0.471, 0.655, 1.0, 1.0);
+uniform float bg_fog_strength : hint_range(0.0, 1.0) = 0.58;
+uniform vec4 cave_fog_color : source_color = vec4(0.016, 0.020, 0.032, 1.0);
+uniform float cave_darken_near : hint_range(0.0, 0.98) = 0.64;
+uniform float cave_darken_far : hint_range(0.0, 0.99) = 0.92;
+uniform float cave_bedrock_darken : hint_range(0.0, 0.50) = 0.22;
+uniform float cave_fog_strength : hint_range(0.0, 1.0) = 0.78;
+uniform float cave_transition_depth : hint_range(1.0, 8.0) = 3.0;
+
+varying vec3 v_col;
+varying float v_top_hi;
+varying float v_is_top;
+varying float v_bg_depth;
+varying float v_underground;
+varying float v_bedrock_depth;
+
+void vertex() {
+	v_col = COLOR.rgb;
+	v_top_hi = COLOR.a;
+	v_is_top = step(0.5, NORMAL.y);
+	v_bg_depth = is_background ? max(1.0, -VERTEX.z + 0.5) : 0.0;
+	v_underground = is_background ? UV2.x : 0.0;
+	v_bedrock_depth = is_background ? UV2.y : 0.0;
+}
+
+void fragment() {
+	float depth_t = is_background ? clamp((v_bg_depth - 1.0) / max(bg_max_layers - 1.0, 1.0), 0.0, 1.0) : 0.0;
+	float underground_t = is_background ? clamp((v_underground * 10.0 - 1.0) / max(cave_transition_depth, 0.5), 0.0, 1.0) : 0.0;
+
+	float eff_border_width = is_background ? border_width * (1.0 - depth_t * 0.65 * (1.0 - underground_t)) : border_width;
+	float dist_to_edge = 0.5 - max(abs(UV.x), abs(UV.y));
+	float aa = max(fwidth(dist_to_edge), 0.004);
+	float is_border = (eff_border_width > 0.001) ? (1.0 - smoothstep(eff_border_width - aa, eff_border_width + aa, dist_to_edge)) : 0.0;
+
+	vec3 col = v_col;
+	float eff_top_hi = is_background ? v_top_hi * (1.0 - depth_t * 0.85) * (1.0 - underground_t) : v_top_hi;
+	if (v_is_top > 0.5) {
+		col = mix(col, vec3(1.0), eff_top_hi);
+	}
+	if (is_background) {
+		float curve_a = depth_t * (1.35 - 0.35 * depth_t);
+		float curve_b = depth_t * (0.70 + 0.30 * depth_t);
+		float surface_darken = mix(0.14, 0.40, curve_a);
+		float sky_fog_amt = curve_b * bg_fog_strength * (1.0 - underground_t);
+
+		float cave_layer_t = clamp((v_bg_depth - 1.0) * 0.5, 0.0, 1.0);
+		float cave_darken = clamp(mix(cave_darken_near, cave_darken_far, cave_layer_t) + v_bedrock_depth * cave_bedrock_darken, 0.0, 0.98);
+		float cave_fog_amt = underground_t * clamp((0.25 + cave_layer_t * 0.55 + v_bedrock_depth * 0.25) * cave_fog_strength, 0.0, 0.95);
+
+		float darken = mix(surface_darken, cave_darken, underground_t);
+		col *= (1.0 - darken);
+		vec3 bcol = col * border_darken_mult;
+		vec3 shaded = mix(col, bcol, is_border);
+		shaded = mix(shaded, bg_fog_color.rgb, sky_fog_amt);
+		ALBEDO = mix(shaded, cave_fog_color.rgb, cave_fog_amt);
+	} else {
+		vec3 bcol = col * border_darken_mult;
+		ALBEDO = mix(col, bcol, is_border);
+	}
+	ROUGHNESS = 0.85;
+	SPECULAR = is_background ? mix(0.15, 0.02, underground_t) : 0.15;
+}
+"""
+
 	_load_block_definitions()
+	_block_palette.clear()
 
 	for block_id: String in _block_defs.keys():
 		var def: BlockDefinition = _block_defs[block_id]
 		var col: Color = def.color
 		var has_tex: bool = false
+		_block_palette[block_id] = {
+			"color": col.srgb_to_linear(),
+			"top_highlight": def.top_highlight,
+		}
 
 		var fg_mat := ShaderMaterial.new()
 		fg_mat.shader = _block_shader
@@ -300,6 +384,21 @@ void fragment() {
 		fg_mat.set_shader_parameter("tex_brightness", 1.0)
 		fg_mat.set_shader_parameter("is_background", false)
 		_fg_materials[block_id] = fg_mat
+
+	_fg_chunk_material = ShaderMaterial.new()
+	_fg_chunk_material.shader = _chunk_shader
+	_fg_chunk_material.set_shader_parameter("border_width", 0.045)
+	_fg_chunk_material.set_shader_parameter("border_darken_mult", 0.38)
+	_fg_chunk_material.set_shader_parameter("is_background", false)
+
+	_bg_chunk_material = ShaderMaterial.new()
+	_bg_chunk_material.shader = _chunk_shader
+	_bg_chunk_material.set_shader_parameter("border_width", 0.04)
+	_bg_chunk_material.set_shader_parameter("border_darken_mult", 0.45)
+	_bg_chunk_material.set_shader_parameter("is_background", true)
+	_bg_chunk_material.set_shader_parameter("bg_max_layers", float(maxi(2, _active_bg_layer_count)))
+	_bg_chunk_material.set_shader_parameter("bg_fog_color", Color("#78A7FF"))
+	_bg_chunk_material.set_shader_parameter("cave_fog_color", Color("#040508"))
 
 
 func _load_block_definitions() -> void:
@@ -372,9 +471,23 @@ func _apply_shading_to_bg_material(bg_mat: ShaderMaterial, cave_cfg: CaveConfig)
 ## Updates background cave darkening and fog shader uniforms in real time without rebuilding meshes.
 func apply_cave_shading_from_config(cave_cfg: CaveConfig = null) -> void:
 	var resolved_cave: CaveConfig = _resolve_active_cave_config(cave_cfg)
+	if _bg_chunk_material != null:
+		_bg_chunk_material.set_shader_parameter("bg_max_layers", float(maxi(2, _active_bg_layer_count)))
+		_apply_shading_to_bg_material(_bg_chunk_material, resolved_cave)
 	for mat_val: Variant in _bg_materials.values():
 		if mat_val is ShaderMaterial:
 			_apply_shading_to_bg_material(mat_val as ShaderMaterial, resolved_cave)
+
+
+## Toggles shadow casting on foreground world geometry in real time.
+func set_shadows_enabled(enabled: bool) -> void:
+	shadows_enabled = enabled
+	for chunk: VoxelChunk in _loaded_chunks.values():
+		chunk.set_shadows_enabled(enabled)
+	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mm_inst: MultiMeshInstance3D in _fg_multimeshes.values():
+		if is_instance_valid(mm_inst):
+			mm_inst.cast_shadow = mode
 
 
 func _get_bg_material(block_type: String) -> ShaderMaterial:
@@ -459,11 +572,14 @@ func generate_procedural_world(config: TerrainConfig = null, seed_value: int = -
 		_active_bg_layer_count,
 		scfg,
 		_collected_item_keys,
-		_generation_id
+		_generation_id,
+		_block_palette
 	)
 
 	var center_chunk: int = scfg.world_x_to_chunk_x(spawn_x)
 	_last_stream_center_chunk = center_chunk
+	_last_stream_focus_x = spawn_x
+	_stream_window_dirty = false
 	for offset: int in range(-scfg.load_radius, scfg.load_radius + 1):
 		_ensure_chunk_loaded_sync(center_chunk + offset)
 
@@ -511,22 +627,15 @@ func regenerate_ores_only() -> Dictionary:
 			_active_bg_layer_count,
 			get_chunk_stream_config(),
 			_collected_item_keys,
-			_generation_id
+			_generation_id,
+			_block_palette
 		)
 		for cx: int in _loaded_chunks.keys():
 			var chunk: VoxelChunk = _loaded_chunks[cx]
 			var data: Dictionary = TerrainGenerator.generate_chunk(_stream_context, cx)
-			chunk.fg_blocks = (data["fg_blocks"] as Dictionary).duplicate()
-			chunk.item_keys = (data.get("item_keys", {}) as Dictionary).duplicate()
-			chunk.cave_cells = (data.get("cave_cells", {}) as Dictionary).duplicate()
-			chunk.ore_counts = (data.get("ore_counts", {}) as Dictionary).duplicate()
-			chunk.vein_counts = (data.get("vein_counts", {}) as Dictionary).duplicate()
-			chunk.cave_stats = (data.get("cave_stats", {}) as Dictionary).duplicate()
 			var custom_map: Dictionary = _custom_level_blocks.get(cx, {})
 			var delta_map: Dictionary = _chunk_deltas.get(cx, {})
-			chunk._apply_block_overrides(custom_map, Callable(self, "_is_valid_block_type"))
-			chunk._apply_block_overrides(delta_map, Callable(self, "_is_valid_block_type"))
-			chunk.rebuild_fg_only(_fg_materials)
+			chunk.apply_regenerated_fg_data(data, Callable(self, "_is_valid_block_type"), delta_map, custom_map)
 		_recompute_infinite_stats()
 		world_changed.emit()
 		chunks_changed.emit(get_chunk_telemetry())
@@ -990,6 +1099,16 @@ func _ensure_chunk_loaded_sync(chunk_x: int) -> VoxelChunk:
 	return _commit_chunk_data(data)
 
 
+func _is_fg_solid_loaded(pos: Vector2i) -> bool:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return true
+	var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
+	var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
+	if chunk == null:
+		return false
+	return chunk.fg_blocks.has(pos) and not chunk._hidden_fg_cells.has(pos)
+
+
 func _commit_chunk_data(data: Dictionary) -> VoxelChunk:
 	if int(data.get("generation_id", -1)) != _generation_id:
 		return null
@@ -1000,10 +1119,13 @@ func _commit_chunk_data(data: Dictionary) -> VoxelChunk:
 	chunk.setup_from_data(
 		data,
 		_cube_mesh,
-		_fg_materials,
-		Callable(self, "_get_bg_material"),
+		_fg_chunk_material,
+		_bg_chunk_material,
+		_block_palette,
 		origin_offset_x,
 		Callable(self, "_is_valid_block_type"),
+		shadows_enabled,
+		Callable(self, "_is_fg_solid_loaded"),
 		_chunk_deltas.get(cx, {}),
 		_custom_level_blocks.get(cx, {})
 	)
@@ -1043,51 +1165,63 @@ func _is_chunk_staged(chunk_x: int) -> bool:
 	return false
 
 
+## Forces a re-evaluation of the active chunk streaming window (e.g. after quality radius changes).
+func refresh_streaming_window() -> void:
+	if not is_infinite_world:
+		return
+	_stream_window_dirty = true
+	update_streaming_focus(_last_stream_focus_x, false)
+
+
 ## Updates async chunk streaming window around `world_x` and optionally triggers Floating Origin recentering.
 func update_streaming_focus(world_x: int, allow_origin_shift: bool = true) -> void:
 	if not is_infinite_world or _stream_context.is_empty():
 		return
 	var scfg: ChunkStreamConfig = get_chunk_stream_config()
 	var center_chunk: int = scfg.world_x_to_chunk_x(world_x)
-	_last_stream_center_chunk = center_chunk
+	_last_stream_focus_x = world_x
 
-	var needed_cxs: Array[int] = []
-	for cx: int in range(center_chunk - scfg.load_radius, center_chunk + scfg.load_radius + 1):
-		if not _loaded_chunks.has(cx) and not _pending_tasks.has(cx) and not _is_chunk_staged(cx):
-			needed_cxs.append(cx)
+	if _stream_window_dirty or center_chunk != _last_stream_center_chunk:
+		_stream_window_dirty = false
+		_last_stream_center_chunk = center_chunk
 
-	needed_cxs.sort_custom(func(a: int, b: int) -> bool:
-		return absi(a - center_chunk) < absi(b - center_chunk)
-	)
+		var needed_cxs: Array[int] = []
+		for cx: int in range(center_chunk - scfg.load_radius, center_chunk + scfg.load_radius + 1):
+			if not _loaded_chunks.has(cx) and not _pending_tasks.has(cx) and not _is_chunk_staged(cx):
+				needed_cxs.append(cx)
 
-	var ctx_snapshot: Dictionary = _stream_context
-	var gen_id: int = _generation_id
-	for cx: int in needed_cxs:
-		var target_cx: int = cx
-		var tid: int = WorkerThreadPool.add_task(func() -> void:
-			var data: Dictionary = TerrainGenerator.generate_chunk(ctx_snapshot, target_cx)
-			data["generation_id"] = gen_id
-			_queue_mutex.lock()
-			_ready_chunk_queue.append(data)
-			_completed_chunk_xs.append(target_cx)
-			_queue_mutex.unlock()
+		needed_cxs.sort_custom(func(a: int, b: int) -> bool:
+			return absi(a - center_chunk) < absi(b - center_chunk)
 		)
-		_pending_tasks[target_cx] = tid
 
-	var unload_r: int = scfg.get_effective_unload_radius()
-	var unloaded_any: bool = false
-	for cx_var: Variant in _loaded_chunks.keys():
-		var cx: int = int(cx_var)
-		if absi(cx - center_chunk) > unload_r:
-			var chunk: VoxelChunk = _loaded_chunks[cx]
-			_loaded_chunks.erase(cx)
-			if is_instance_valid(chunk):
-				chunk.queue_free()
-			unloaded_any = true
+		var ctx_snapshot: Dictionary = _stream_context
+		var gen_id: int = _generation_id
+		for cx: int in needed_cxs:
+			var target_cx: int = cx
+			var tid: int = WorkerThreadPool.add_task(func() -> void:
+				var data: Dictionary = TerrainGenerator.generate_chunk(ctx_snapshot, target_cx)
+				data["generation_id"] = gen_id
+				_queue_mutex.lock()
+				_ready_chunk_queue.append(data)
+				_completed_chunk_xs.append(target_cx)
+				_queue_mutex.unlock()
+			)
+			_pending_tasks[target_cx] = tid
 
-	if unloaded_any:
-		_recompute_infinite_stats()
-		chunks_changed.emit(get_chunk_telemetry())
+		var unload_r: int = scfg.get_effective_unload_radius()
+		var unloaded_any: bool = false
+		for cx_var: Variant in _loaded_chunks.keys():
+			var cx: int = int(cx_var)
+			if absi(cx - center_chunk) > unload_r:
+				var chunk: VoxelChunk = _loaded_chunks[cx]
+				_loaded_chunks.erase(cx)
+				if is_instance_valid(chunk):
+					chunk.queue_free()
+				unloaded_any = true
+
+		if unloaded_any:
+			_recompute_infinite_stats()
+			chunks_changed.emit(get_chunk_telemetry())
 
 	if allow_origin_shift and absi(world_x - origin_offset_x) >= scfg.floating_origin_threshold:
 		var new_origin: int = center_chunk * scfg.chunk_width
@@ -1214,7 +1348,11 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 			_collected_item_keys[existing_key] = true
 			if not _stream_context.is_empty():
 				(_stream_context["collected_keys"] as Dictionary)[existing_key] = true
-		chunk.set_block(pos, block_type, _fg_materials, Callable(self, "_is_valid_block_type"))
+		chunk.set_block(pos, block_type, Callable(self, "_is_valid_block_type"))
+		if pos.x == chunk.world_x_start and _loaded_chunks.has(cx - 1):
+			(_loaded_chunks[cx - 1] as VoxelChunk).rebuild_fg_mesh()
+		elif pos.x == chunk.world_x_start + chunk.chunk_width - 1 and _loaded_chunks.has(cx + 1):
+			(_loaded_chunks[cx + 1] as VoxelChunk).rebuild_fg_mesh()
 		if not _chunk_deltas.has(cx):
 			_chunk_deltas[cx] = {}
 		_chunk_deltas[cx][pos] = block_type

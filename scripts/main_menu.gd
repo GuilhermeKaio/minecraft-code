@@ -24,6 +24,10 @@ const RED_FLAT_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_fl
 
 func _ready() -> void:
 	get_tree().paused = false
+	var session := get_node_or_null("/root/GameSession")
+	if session != null:
+		session.apply_viewport_settings(get_viewport())
+		session.graphics_settings_changed.connect(_on_graphics_settings_changed)
 
 	if _miner and _world:
 		_miner.world = _world
@@ -71,6 +75,12 @@ func _on_creative_pressed() -> void:
 func _open_options() -> void:
 	if _options_modal:
 		_options_modal.open_options()
+
+
+func _on_graphics_settings_changed() -> void:
+	var session := get_node_or_null("/root/GameSession")
+	if session != null and is_inside_tree():
+		session.apply_viewport_settings(get_viewport())
 
 
 func _on_quit_pressed() -> void:

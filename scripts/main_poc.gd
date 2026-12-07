@@ -35,6 +35,7 @@ var world: VoxelWorld
 var miner: MinerAgent
 var camera: Camera25D
 var interpreter: MiniScriptInterpreter
+var _sun_light: DirectionalLight3D
 var _ui_root: Control
 
 # 3D Hover highlight cursor
@@ -300,6 +301,9 @@ func _ready() -> void:
 	_setup_terrain_presets()
 	_setup_ui()
 	_apply_theme()
+	if session != null:
+		session.graphics_settings_changed.connect(_apply_graphics_settings)
+	_apply_graphics_settings(false)
 
 	interpreter = MiniScriptInterpreter.new()
 	interpreter.output_printed.connect(_on_script_output)
@@ -382,6 +386,7 @@ func _setup_environment() -> void:
 	dir_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	dir_light.directional_shadow_max_distance = 70.0
 	add_child(dir_light)
+	_sun_light = dir_light
 
 	camera = Camera25D.new()
 	camera.name = "Camera25D"
@@ -423,6 +428,46 @@ func _on_world_origin_shifted(delta_x: int, _new_origin_offset_x: int) -> void:
 func _on_world_chunks_changed(telemetry: Dictionary) -> void:
 	if _ore_tuner_panel and _ore_tuner_panel.visible and world != null:
 		_ore_tuner_panel.update_stats(world.last_ore_counts, world.last_vein_counts, world.last_cave_stats, telemetry)
+
+
+func _apply_graphics_settings(allow_world_regen: bool = true) -> void:
+	var session := get_node_or_null("/root/GameSession")
+	if session == null:
+		return
+	if is_inside_tree():
+		session.apply_viewport_settings(get_viewport())
+	var sh_enabled: bool = bool(session.shadows_enabled)
+	if _sun_light != null:
+		_sun_light.shadow_enabled = sh_enabled
+	if world == null:
+		return
+	world.set_shadows_enabled(sh_enabled)
+	var scfg: ChunkStreamConfig = world.get_chunk_stream_config()
+	var target_load_r: int = int(session.chunk_load_radius)
+	var target_unload_r: int = int(session.chunk_unload_radius)
+	var radius_changed: bool = (scfg.load_radius != target_load_r or scfg.unload_radius != target_unload_r)
+	scfg.load_radius = target_load_r
+	scfg.unload_radius = target_unload_r
+
+	var target_bg_layers: int = clampi(int(session.bg_layer_count), 1, VoxelWorld.MAX_BG_LAYER_COUNT)
+	var bg_changed: bool = (world.bg_layer_count != target_bg_layers)
+	world.bg_layer_count = target_bg_layers
+	if _layers_spin != null and int(round(_layers_spin.value)) != target_bg_layers:
+		_syncing_terrain_ui = true
+		_layers_spin.value = float(target_bg_layers)
+		_syncing_terrain_ui = false
+
+	if allow_world_regen and world.is_infinite_world and bg_changed:
+		if _is_creative_mode:
+			_generate_creative_terrain(_active_terrain_preset_idx, world.current_seed)
+		else:
+			world.reset_world()
+			if miner != null:
+				miner.reset_state(world.get_spawn_pos())
+			if camera != null:
+				camera.center_on(world.get_spawn_pos(), true)
+	elif radius_changed and world.is_infinite_world:
+		world.refresh_streaming_window()
 
 
 func _setup_hover_cursor() -> void:
