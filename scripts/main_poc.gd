@@ -56,6 +56,7 @@ var _toggle_btn: Button
 var _preset_select: OptionButton
 var _preset_label: Label
 var _chapters_btn: Button
+var _code_lang_btn: Button
 var _tutorial_panel: TutorialTaskPanel
 var _world_markers: TutorialWorldMarkers
 var _chapter_modal_overlay: Control
@@ -114,6 +115,9 @@ var _tooltip_coords: Label
 
 var _is_running: bool = false
 var _is_creative_mode: bool = false
+var _code_language: int = MiniScriptLanguage.CodeLanguage.PT
+var _last_auto_loaded_code: String = ""
+var _active_creative_preset_idx: int = 0
 var _is_collapsed: bool = false
 var _is_dark_mode: bool = false
 var _has_error_state: bool = false
@@ -221,6 +225,22 @@ const PRESET_SCRIPTS: Array[Dictionary] = [
 		mine_down()
 	else:
 		break
+""",
+		"code_pt": """enquanto(verdadeiro):
+	var bloco_direita = inspecionar_direita()
+	se bloco_direita nao em ["grama", "pedra", "terra", "ar", "bedrock"]:
+		imprimir("Encontrou a direita:", bloco_direita)
+		minerar_direita()
+	var bloco_esquerda = inspecionar_esquerda()
+	se bloco_esquerda nao em ["grama", "pedra", "terra", "ar", "bedrock"]:
+		imprimir("Encontrou a esquerda:", bloco_esquerda)
+		minerar_esquerda()
+	baixo = inspecionar_baixo()
+	imprimir("Bloco abaixo:", baixo)
+	se baixo != "bedrock":
+		minerar_baixo()
+	senao:
+		parar
 """
 	},
 	{
@@ -254,6 +274,36 @@ while(true):
 		mine_ores()
 	else:
 		break
+""",
+		"code_pt": """unwanted_ores = ["grama", "pedra", "terra", "ar", "bedrock"]
+
+funcao minerar_minerios():
+	bloco_esq = inspecionar_esquerda()
+	se bloco_esq nao em unwanted_ores:
+		minerar_esquerda()
+	bloco_dir = inspecionar_direita()
+	se bloco_dir nao em unwanted_ores:
+		minerar_direita()
+	bloco_cima = inspecionar_cima()
+	se bloco_cima nao em unwanted_ores:
+		minerar_cima()
+	bloco_baixo = inspecionar_baixo()
+	se bloco_baixo nao em unwanted_ores:
+		minerar_baixo()
+		minerar_minerios()
+
+enquanto(verdadeiro):
+	baixo = inspecionar_baixo()
+	se baixo != "bedrock":
+		minerar_baixo()
+		minerar_minerios()
+		se inspecionar_direita() nao em ["ar", "bedrock"]:
+			minerar_direita()
+		se inspecionar_direita() == "ar":
+			mover_direita()
+		minerar_minerios()
+	senao:
+		parar
 """
 	},
 	{
@@ -272,6 +322,21 @@ func voltar_superficie(altura_base):
 
 voltar_superficie(29)
 print("Chegou na superficie em:", get_pos())
+""",
+		"code_pt": """# Sobe até a superfície cavando o teto e fazendo pilar abaixo dos pés
+funcao voltar_superficie(altura_base):
+	enquanto obter_pos().y < altura_base ou (obter_pos().y < 36 e inspecionar_cima() != "ar"):
+		se inspecionar_cima() != "ar":
+			se inspecionar_cima() == "bedrock":
+				imprimir("Atingiu bedrock acima!")
+				parar
+			minerar_cima()
+		se nao colocar_baixo("qualquer"):
+			imprimir("Sem blocos no inventário ou teto bloqueado!")
+			parar
+
+voltar_superficie(29)
+imprimir("Chegou na superfície em:", obter_pos())
 """
 	},
 	{
@@ -288,6 +353,19 @@ while(true):
 		mine_right()
 	elif inspect_down() not in ["air", "bedrock"]:
 		mine_down()
+""",
+		"code_pt": """# Anda infinitamente para a direita para testar a geração de chunks
+enquanto(verdadeiro):
+	se mover_direita():
+		continuar
+	se inspecionar_cima() nao em ["ar", "bedrock"]:
+		minerar_cima()
+	se colocar_baixo("qualquer"):
+		continuar
+	se inspecionar_direita() nao em ["ar", "bedrock"]:
+		minerar_direita()
+	senao se inspecionar_baixo() nao em ["ar", "bedrock"]:
+		minerar_baixo()
 """
 	}
 ]
@@ -298,6 +376,7 @@ func _ready() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var session := get_node_or_null("/root/GameSession")
 	_is_creative_mode = session != null and session.is_creative_mode()
+	_code_language = int(session.code_language) if session != null else MiniScriptLanguage.CodeLanguage.PT
 	_setup_typography()
 	_setup_environment()
 	_setup_world_and_miner()
@@ -308,9 +387,11 @@ func _ready() -> void:
 	_apply_theme()
 	if session != null:
 		session.graphics_settings_changed.connect(_apply_graphics_settings)
+		session.code_language_changed.connect(_on_code_language_changed)
 	_apply_graphics_settings(false)
 
 	interpreter = MiniScriptInterpreter.new()
+	interpreter.code_language = _code_language
 	interpreter.output_printed.connect(_on_script_output)
 	interpreter.active_lines_changed.connect(_on_script_active_lines_changed)
 	interpreter.action_completed.connect(_on_interpreter_action_completed)
@@ -516,6 +597,12 @@ func _setup_ui() -> void:
 	_chapters_btn.pressed.connect(_open_chapter_modal)
 	_attach_tactile_feedback(_chapters_btn)
 
+	_code_lang_btn = header_row.get_node_or_null("CodeLangButton") as Button
+	if _code_lang_btn:
+		_code_lang_btn.text = MiniScriptLanguage.get_language_short_label(_code_language)
+		_code_lang_btn.pressed.connect(_on_toggle_code_language_pressed)
+		_attach_tactile_feedback(_code_lang_btn)
+
 	_toggle_btn = header_row.get_node("ToggleButton") as Button
 	_toggle_btn.pressed.connect(_on_toggle_collapse)
 	_attach_tactile_feedback(_toggle_btn)
@@ -525,6 +612,7 @@ func _setup_ui() -> void:
 	_level_desc_label = _body_container.get_node("LevelDescLabel") as Label
 
 	_code_edit = _body_container.get_node("CodeEditContainer/CodeEdit") as MiniScriptCodeEdit
+	_code_edit.set_code_language(_code_language)
 	_code_edit.syntax_highlighter = _create_syntax_highlighter()
 	_code_edit.add_theme_font_size_override("font_size", _editor_font_size)
 	_code_edit.doc_symbol_hovered.connect(_on_code_symbol_hovered)
@@ -643,6 +731,7 @@ func _setup_ui() -> void:
 	# 5. Tutorial Task Panel (top-right in Tutorial mode)
 	_tutorial_panel = _ui_root.get_node_or_null("TutorialTaskPanel") as TutorialTaskPanel
 	if _tutorial_panel:
+		_tutorial_panel.set_code_language(_code_language)
 		_tutorial_panel.next_task_requested.connect(_on_next_task_requested)
 		_tutorial_panel.reset_task_requested.connect(_on_reset_task_requested)
 		_tutorial_panel.restore_code_requested.connect(_on_restore_code_requested)
@@ -739,6 +828,8 @@ func _configure_mode_ui() -> void:
 
 
 func _on_return_to_menu_pressed() -> void:
+	if _is_transitioning():
+		return
 	_run_session_id += 1
 	if interpreter:
 		interpreter.stop()
@@ -750,7 +841,11 @@ func _on_return_to_menu_pressed() -> void:
 		session.return_to_main_menu()
 	else:
 		get_tree().paused = false
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		var tm := _get_transition_manager()
+		if tm != null:
+			tm.change_scene("res://scenes/main_menu.tscn")
+		else:
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _attach_tactile_feedback(ctrl: Control) -> void:
@@ -874,6 +969,8 @@ func _apply_theme() -> void:
 	_style_button(_preset_select, false, false)
 	if _chapters_btn:
 		_style_button(_chapters_btn, false, false)
+	if _code_lang_btn:
+		_style_button(_code_lang_btn, false, false)
 	if _tutorial_panel:
 		var tpanel_box := _make_kenney_panel_box(16, 14, 18)
 		var tcard_box := _make_tex_box(GREY_LINE_TEX, 10, 8, 8, false, Color.WHITE)
@@ -1003,7 +1100,7 @@ func _setup_chapter_complete_popup() -> void:
 	_style_button(_chapter_complete_replay_btn, false, false)
 	_chapter_complete_replay_btn.pressed.connect(func() -> void:
 		_close_chapter_complete_popup()
-		_start_chapter(_current_chapter_idx, 0)
+		_transition_to_chapter(_current_chapter_idx, 0)
 	)
 	_attach_tactile_feedback(_chapter_complete_replay_btn)
 
@@ -1048,7 +1145,7 @@ func _close_chapter_complete_popup() -> void:
 func _on_chapter_complete_next_pressed() -> void:
 	_close_chapter_complete_popup()
 	if _current_chapter_idx + 1 < _tutorial_sequence.get_chapter_count():
-		_start_chapter(_current_chapter_idx + 1, 0)
+		_transition_to_chapter(_current_chapter_idx + 1, 0)
 	else:
 		_open_chapter_modal()
 
@@ -1112,7 +1209,7 @@ func _rebuild_chapter_modal_cards() -> void:
 		title_lbl.add_theme_color_override("font_color", p["text_primary"] if unlocked else p["text_secondary"])
 
 		var summary_lbl := card.get_node("VBoxContainer/SummaryLabel") as Label
-		summary_lbl.text = ch.summary
+		summary_lbl.text = ch.get_summary(_code_language)
 		summary_lbl.add_theme_color_override("font_color", p["text_secondary"])
 
 		var tasks_vbox := card.get_node("VBoxContainer/TasksListVBox") as VBoxContainer
@@ -1128,7 +1225,7 @@ func _rebuild_chapter_modal_cards() -> void:
 			task_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			task_btn.add_theme_font_size_override("font_size", 11)
 			var prefix: String = "✓ " if t_done else ("▶ " if t_unlocked else "🔒 ")
-			task_btn.text = prefix + t.title
+			task_btn.text = prefix + t.get_title(_code_language)
 			task_btn.disabled = not t_unlocked
 			_style_button(task_btn, t_active, false)
 			var cap_idx: int = i
@@ -1138,6 +1235,8 @@ func _rebuild_chapter_modal_cards() -> void:
 				if cap_idx == _current_chapter_idx and _task_checkpoints.has(task_target_idx):
 					_restore_task_checkpoint(task_target_idx)
 					_activate_task(task_target_idx, false)
+				elif cap_idx != _current_chapter_idx:
+					_transition_to_chapter(cap_idx, task_target_idx)
 				else:
 					_start_chapter(cap_idx, task_target_idx)
 			)
@@ -1165,7 +1264,7 @@ func _rebuild_chapter_modal_cards() -> void:
 				if tt != null and not (_progress_store and _progress_store.is_task_completed(tt.task_id)):
 					target_task = ti
 					break
-			_start_chapter(ch_target_idx, target_task)
+			_transition_to_chapter(ch_target_idx, target_task)
 		)
 		_attach_tactile_feedback(play_btn)
 
@@ -1213,8 +1312,8 @@ func _apply_status_box_style() -> void:
 
 func _create_syntax_highlighter() -> CodeHighlighter:
 	var hl := CodeHighlighter.new()
-	var catalog: MiniScriptApiCatalog = MiniScriptApiCatalog.get_default()
-	var kw_list: PackedStringArray = catalog.get_keyword_names() if catalog != null else PackedStringArray(["if", "elif", "else", "for", "in", "while", "func", "def", "return", "break", "continue", "pass", "var", "and", "or", "not", "true", "false"])
+	var catalog: MiniScriptApiCatalog = MiniScriptApiCatalog.get_for_language(_code_language)
+	var kw_list: PackedStringArray = catalog.get_highlight_keywords() if catalog != null else PackedStringArray(["if", "elif", "else", "for", "in", "while", "func", "def", "return", "break", "continue", "pass", "var", "and", "or", "not", "true", "false"])
 	var fn_list: PackedStringArray = catalog.get_function_names() if catalog != null else PackedStringArray([
 		"move_left", "move_right", "jump",
 		"mine_left", "mine_right", "mine_up", "mine_down",
@@ -1273,19 +1372,71 @@ func _on_preset_selected(index: int) -> void:
 func _load_preset(index: int) -> void:
 	if not _is_creative_mode:
 		return
+	_active_creative_preset_idx = index
 	if _preset_select and _preset_select.selected != index:
 		_preset_select.select(index)
 	_has_error_state = false
 	_clear_code_highlights()
 	if index == 0:
-		_code_edit.text = "# Modo Criativo: programe seu minerador livremente!\n"
+		if _code_language == MiniScriptLanguage.CodeLanguage.PT:
+			_code_edit.text = "# Modo Criativo: programe seu minerador livremente!\n"
+		else:
+			_code_edit.text = "# Creative Mode: program your miner freely!\n"
 	elif index - 1 >= 0 and index - 1 < PRESET_SCRIPTS.size():
-		_code_edit.text = String(PRESET_SCRIPTS[index - 1].get("code", ""))
+		var preset: Dictionary = PRESET_SCRIPTS[index - 1]
+		var key: String = "code_pt" if (_code_language == MiniScriptLanguage.CodeLanguage.PT and preset.has("code_pt")) else "code"
+		_code_edit.text = String(preset.get(key, ""))
+	_last_auto_loaded_code = _code_edit.text
 	if _level_desc_label:
 		_level_desc_label.text = "Modo Criativo — Edite blocos clicando no mundo e programe livremente."
 	_apply_code_edit_styles()
 	_set_status("READY", "Modo Criativo pronto.", _get_palette()["text_primary"], false)
 	_update_miner_info()
+
+
+func _on_toggle_code_language_pressed() -> void:
+	var target_lang: int = MiniScriptLanguage.CodeLanguage.EN if _code_language == MiniScriptLanguage.CodeLanguage.PT else MiniScriptLanguage.CodeLanguage.PT
+	var session := get_node_or_null("/root/GameSession")
+	if session != null:
+		session.set_code_language(target_lang, true)
+	else:
+		_on_code_language_changed(target_lang)
+
+
+func _on_code_language_changed(lang: int) -> void:
+	_code_language = lang
+	if _code_lang_btn:
+		_code_lang_btn.text = MiniScriptLanguage.get_language_short_label(lang)
+	if interpreter:
+		interpreter.code_language = lang
+	if _code_edit:
+		var is_unmodified: bool = (_code_edit.text == _last_auto_loaded_code)
+		_code_edit.set_code_language(lang)
+		_code_edit.syntax_highlighter = _create_syntax_highlighter()
+		if _is_creative_mode:
+			if is_unmodified:
+				_load_preset(_active_creative_preset_idx)
+		else:
+			var chapter: TutorialChapter = _get_current_chapter()
+			var task: TutorialTask = _get_current_task()
+			if is_unmodified and task != null:
+				_code_edit.text = task.get_starter_code(_code_language)
+				_last_auto_loaded_code = _code_edit.text
+			if _tutorial_panel:
+				_tutorial_panel.set_code_language(lang)
+			if chapter != null and task != null:
+				var live_eval: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, {}, {}, _code_language)
+				var is_done: bool = _current_task_passed or (_progress_store != null and _progress_store.is_task_completed(task.task_id))
+				var is_last: bool = (_current_task_idx >= chapter.get_task_count() - 1)
+				if _tutorial_panel:
+					_tutorial_panel.bind_task(chapter, _current_chapter_idx, _current_task_idx, _progress_store)
+					_tutorial_panel.update_evaluation(live_eval, is_done, is_last)
+				_rebuild_tutorial_task_dropdown()
+				if _chapter_modal_overlay and _chapter_modal_overlay.visible:
+					_rebuild_chapter_modal_cards()
+		_apply_code_edit_styles()
+	elif _tutorial_panel:
+		_tutorial_panel.set_code_language(lang)
 
 
 func _get_current_chapter() -> TutorialChapter:
@@ -1314,6 +1465,30 @@ func _stop_execution_silent() -> void:
 		_run_btn.text = "▶ Run"
 		_style_button(_run_btn, true, false)
 	_apply_code_edit_styles()
+
+
+func _get_transition_manager() -> Node:
+	return get_node_or_null("/root/TransitionManager")
+
+
+func _is_transitioning() -> bool:
+	var tm := _get_transition_manager()
+	return tm != null and tm.is_transitioning()
+
+
+func _transition_to_chapter(chapter_idx: int, task_idx: int = 0) -> void:
+	if _is_transitioning():
+		return
+	_stop_execution_silent()
+	_hide_hover_feedback()
+	_on_code_symbol_hover_ended()
+	var tm := _get_transition_manager()
+	if tm != null:
+		tm.transition_action(func() -> void:
+			_start_chapter(chapter_idx, task_idx)
+		, tm.CHAPTER_TRANSITION_DURATION)
+	else:
+		_start_chapter(chapter_idx, task_idx)
 
 
 func _start_chapter(chapter_idx: int, task_idx: int = 0) -> void:
@@ -1398,11 +1573,12 @@ func _activate_task(task_idx: int, preserve_code_if_configured: bool = true) -> 
 
 	if task != null and _code_edit:
 		if not preserve_code_if_configured or not task.keep_previous_code:
-			_code_edit.text = task.starter_code
+			_code_edit.text = task.get_starter_code(_code_language)
+			_last_auto_loaded_code = _code_edit.text
 
 	_rebuild_tutorial_task_dropdown()
 
-	var init_eval: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, {})
+	var init_eval: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, {}, {}, _code_language)
 	var already_completed: bool = task != null and _progress_store != null and _progress_store.is_task_completed(task.task_id)
 	_current_task_passed = bool(init_eval.get("passed", false)) or already_completed
 	var is_last_task: bool = (_current_task_idx >= chapter.get_task_count() - 1)
@@ -1424,7 +1600,7 @@ func _activate_task(task_idx: int, preserve_code_if_configured: bool = true) -> 
 	_apply_code_edit_styles()
 	_set_status(
 		"READY",
-		"Etapa %d/%d — %s" % [_current_task_idx + 1, chapter.get_task_count(), task.title if task else ""],
+		"Etapa %d/%d — %s" % [_current_task_idx + 1, chapter.get_task_count(), task.get_title(_code_language) if task else ""],
 		_get_palette()["text_primary"],
 		false
 	)
@@ -1442,7 +1618,7 @@ func _rebuild_tutorial_task_dropdown() -> void:
 		var unlocked: bool = _progress_store.is_task_unlocked(chapter, i) if _progress_store else (i == 0)
 		var done: bool = t != null and _progress_store != null and _progress_store.is_task_completed(t.task_id)
 		var prefix: String = "✓ " if done else ("" if unlocked else "🔒 ")
-		_preset_select.add_item("%s%s" % [prefix, t.title if t else ("Etapa %d" % (i + 1))])
+		_preset_select.add_item("%s%s" % [prefix, t.get_title(_code_language) if t else ("Etapa %d" % (i + 1))])
 		_preset_select.set_item_disabled(i, not unlocked)
 	if _current_task_idx >= 0 and _current_task_idx < _preset_select.item_count:
 		_preset_select.select(_current_task_idx)
@@ -1482,7 +1658,8 @@ func _on_restore_code_requested() -> void:
 		return
 	_has_error_state = false
 	_clear_code_highlights()
-	_code_edit.text = task.starter_code
+	_code_edit.text = task.get_starter_code(_code_language)
+	_last_auto_loaded_code = _code_edit.text
 	_apply_code_edit_styles()
 	_set_status("READY", "Código inicial restaurado.", _get_palette()["text_primary"], false)
 
@@ -1676,7 +1853,7 @@ func _on_run_pressed() -> void:
 	if not _is_creative_mode and _tutorial_panel:
 		var t_cur: TutorialTask = _get_current_task()
 		var ch_cur: TutorialChapter = _get_current_chapter()
-		var pre_eval: Dictionary = TutorialEvaluator.evaluate_task(t_cur, world, miner, _task_start_context, {})
+		var pre_eval: Dictionary = TutorialEvaluator.evaluate_task(t_cur, world, miner, _task_start_context, {}, {}, _code_language)
 		var is_last: bool = ch_cur != null and (_current_task_idx >= ch_cur.get_task_count() - 1)
 		_tutorial_panel.update_evaluation(pre_eval, bool(pre_eval.get("passed", false)), is_last)
 		if _world_markers:
@@ -1712,7 +1889,7 @@ func _on_run_pressed() -> void:
 			var t_err: TutorialTask = _get_current_task()
 			var ch_err: TutorialChapter = _get_current_chapter()
 			if _tutorial_panel and t_err != null and ch_err != null:
-				var err_eval: Dictionary = TutorialEvaluator.evaluate_task(t_err, world, miner, _task_start_context, interpreter.get_last_metrics(), res)
+				var err_eval: Dictionary = TutorialEvaluator.evaluate_task(t_err, world, miner, _task_start_context, interpreter.get_last_metrics(), res, _code_language)
 				_tutorial_panel.update_evaluation(err_eval, false, _current_task_idx >= ch_err.get_task_count() - 1)
 	_update_miner_info()
 
@@ -1725,7 +1902,7 @@ func _on_interpreter_action_completed(_action_name: String, _success: bool) -> v
 	if chapter == null or task == null:
 		return
 	var eval_res: Dictionary = TutorialEvaluator.evaluate_task(
-		task, world, miner, _task_start_context, interpreter.get_last_metrics()
+		task, world, miner, _task_start_context, interpreter.get_last_metrics(), {}, _code_language
 	)
 	var passed: bool = bool(eval_res.get("passed", false))
 	var is_last: bool = (_current_task_idx >= chapter.get_task_count() - 1)
@@ -1750,7 +1927,7 @@ func _evaluate_tutorial_run_end(exec_res: Dictionary) -> void:
 		_set_status("DONE", "Execução concluída com sucesso.", _get_palette()["accent"], false)
 		return
 	var metrics: Dictionary = exec_res.get("metrics", interpreter.get_last_metrics())
-	var eval_res: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, metrics)
+	var eval_res: Dictionary = TutorialEvaluator.evaluate_task(task, world, miner, _task_start_context, metrics, {}, _code_language)
 	var passed: bool = bool(eval_res.get("passed", false))
 	var is_last: bool = (_current_task_idx >= chapter.get_task_count() - 1)
 	var p: Dictionary = _get_palette()
@@ -1933,7 +2110,7 @@ func _on_shading_tuner_modified() -> void:
 
 func _on_reset_pressed() -> void:
 	if not _is_creative_mode:
-		_start_chapter(_current_chapter_idx, 0)
+		_transition_to_chapter(_current_chapter_idx, 0)
 		return
 	_run_session_id += 1
 	interpreter.stop()
@@ -2119,6 +2296,8 @@ func _change_editor_font_size(delta: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _is_transitioning():
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if _chapter_complete_popup and _chapter_complete_popup.visible:
 			_close_chapter_complete_popup()
@@ -2154,6 +2333,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_transitioning():
+		return
 	if _chapter_modal_overlay and _chapter_modal_overlay.visible:
 		_hide_hover_feedback()
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:

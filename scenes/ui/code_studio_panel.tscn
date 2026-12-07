@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://rolu6imddhx5"]
 
-[ext_resource type="Script" path="res://scripts/miniscript_code_edit.gd" id="1_ms_code_edit"]
+[ext_resource type="Script" uid="uid://bnxeiy82pjs3n" path="res://scripts/miniscript_code_edit.gd" id="1_ms_code_edit"]
 
 [node name="FloatingCodePanel" type="PanelContainer" unique_id=111260913]
 custom_minimum_size = Vector2(360, 0)
@@ -38,6 +38,14 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 12
 text = "TRILHA"
 
+[node name="CodeLangButton" type="Button" parent="RootVBox/HeaderRow" unique_id=1302369541]
+custom_minimum_size = Vector2(46, 32)
+layout_mode = 2
+tooltip_text = "Alternar linguagem de código (Português / Inglês)"
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "PT"
+
 [node name="ToggleButton" type="Button" parent="RootVBox/HeaderRow" unique_id=208308455]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
@@ -52,6 +60,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="LevelDescLabel" type="Label" parent="RootVBox/BodyContainer" unique_id=1923353056]
+visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3

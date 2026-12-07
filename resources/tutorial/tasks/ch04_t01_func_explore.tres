@@ -22,6 +22,22 @@ func avancar_direita():
 "
 hints = PackedStringArray("move_right() retorna true se conseguiu andar (incluindo subir degrau de 1 bloco) e false se havia parede mais alta.", "Quando um morro sobe 2 blocos de uma vez, quebrar apenas a base não basta: use place_down(\"any\") para subir 1 bloco e tentar move_right() novamente.", "Exemplo de código:\nfunc avancar_direita():\n\tif move_right():\n\t\treturn\n\tif inspect_right() != \"air\":\n\t\tmine_right()\n\tif not move_right():\n\t\tplace_down(\"any\")\n\t\tmove_right()\n\nfor i in range(8):\n\tavancar_direita()")
 highlighted_commands = PackedStringArray("func nome():", "def nome():", "move_right()", "place_down(\"any\")")
+title_pt = "1. Criar Função Exploradora"
+objective_text_pt = "Neste terreno procedural, o relevo varia! Crie uma função (funcao) que avance superando obstáculos até andar 6 blocos à direita."
+starter_code_pt = "# Crie uma função para avançar um passo mesmo com paredes ou degraus altos:
+funcao avancar_direita():
+	se mover_direita():
+		retornar
+	se inspecionar_direita() != \"ar\":
+		minerar_direita()
+	se nao mover_direita():
+		colocar_baixo(\"qualquer\")
+		mover_direita()
+
+# Chame avancar_direita() em um loop até avançar 6 blocos!
+"
+hints_pt = PackedStringArray("mover_direita() retorna verdadeiro se conseguiu andar (incluindo subir degrau de 1 bloco) e falso se havia parede mais alta.", "Quando um morro sobe 2 blocos de uma vez, quebrar apenas a base não basta: use colocar_baixo(\"qualquer\") para subir 1 bloco e tentar mover_direita() novamente.", "Exemplo de código:\nfuncao avancar_direita():\n\tse mover_direita():\n\t\tretornar\n\tse inspecionar_direita() != \"ar\":\n\t\tminerar_direita()\n\tse nao mover_direita():\n\t\tcolocar_baixo(\"qualquer\")\n\t\tmover_direita()\n\npara i em intervalo(8):\n\tavancar_direita()")
+highlighted_commands_pt = PackedStringArray("funcao nome():", "mover_direita()", "colocar_baixo(\"qualquer\")")
 complete_immediately_on_goals = true
 require_min_delta_x = true
 target_min_delta_x = 6

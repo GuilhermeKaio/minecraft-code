@@ -28,7 +28,8 @@ static func evaluate_task(
 	miner: MinerAgent,
 	context: Dictionary,
 	metrics: Dictionary = {},
-	exec_res: Dictionary = {}
+	exec_res: Dictionary = {},
+	code_language: int = MiniScriptLanguage.CodeLanguage.PT
 ) -> Dictionary:
 	var checks: Array[Dictionary] = []
 	var unsatisfied_placed_cells: Array[Vector2i] = []
@@ -208,7 +209,7 @@ static func evaluate_task(
 			var c_ok: bool = req in used_constructs
 			if not c_ok:
 				all_passed = false
-			var c_name: String = String(CONSTRUCT_DISPLAY_NAMES.get(req, req))
+			var c_name: String = MiniScriptLanguage.get_construct_display_name(req, code_language)
 			checks.append({
 				"id": "construct_" + req,
 				"label": "Usar %s" % c_name,
@@ -222,9 +223,10 @@ static func evaluate_task(
 			var cmd_ok: bool = cmd in used_cmds
 			if not cmd_ok:
 				all_passed = false
+			var cmd_display: String = MiniScriptLanguage.get_builtin_display_name(cmd, code_language)
 			checks.append({
 				"id": "cmd_" + cmd,
-				"label": "Usar %s()" % cmd,
+				"label": "Usar %s()" % cmd_display,
 				"detail": "OK" if cmd_ok else "Pendente",
 				"passed": cmd_ok,
 			})

@@ -36,12 +36,13 @@ var _revealed_hint_count: int = 0
 var _palette: Dictionary = {}
 var _card_box: StyleBox = null
 var _style_btn_cb: Callable = Callable()
+var _code_language: int = MiniScriptLanguage.CodeLanguage.PT
 var _api_catalog: MiniScriptApiCatalog = null
 var _active_meta_doc: CodeSymbolDoc = null
 
 
 func _ready() -> void:
-	_api_catalog = MiniScriptApiCatalog.get_default()
+	_api_catalog = MiniScriptApiCatalog.get_for_language(_code_language)
 	if _objective_label:
 		_wire_rich_text_hover(_objective_label)
 	_toggle_btn.pressed.connect(func() -> void:
@@ -60,6 +61,13 @@ func _ready() -> void:
 	_next_task_btn.pressed.connect(func() -> void:
 		next_task_requested.emit()
 	)
+
+
+## Switches the tutorial panel's active code language (`PT` or `EN`) for command chips, hints, and tooltips.
+func set_code_language(lang: int) -> void:
+	_code_language = lang
+	_api_catalog = MiniScriptApiCatalog.get_for_language(lang)
+	_clear_symbol_hover()
 
 
 ## Applies theme palette and Kenney StyleBoxes matching main_poc.gd.
@@ -119,8 +127,8 @@ func bind_task(
 	_chapter_badge.text = "CAPÍTULO %02d • ETAPA %d/%d" % [chapter_idx + 1, task_idx + 1, total_tasks]
 
 	if task != null:
-		_task_title_label.text = task.title
-		_objective_label.text = _format_tooltip_bbcode(task.objective_text)
+		_task_title_label.text = task.get_title(_code_language)
+		_objective_label.text = _format_tooltip_bbcode(task.get_objective_text(_code_language))
 	else:
 		_task_title_label.text = ""
 		_objective_label.text = ""
@@ -263,7 +271,7 @@ func _rebuild_command_chips(task: TutorialTask) -> void:
 	for child: Node in _commands_flow.get_children():
 		child.queue_free()
 
-	var cmds: PackedStringArray = task.highlighted_commands if task != null else PackedStringArray()
+	var cmds: PackedStringArray = task.get_highlighted_commands(_code_language) if task != null else PackedStringArray()
 	_commands_section.visible = not cmds.is_empty()
 	if cmds.is_empty():
 		return
@@ -315,9 +323,12 @@ func _rebuild_command_chips(task: TutorialTask) -> void:
 
 
 func _on_hint_pressed() -> void:
-	if _current_task == null or _current_task.hints.is_empty():
+	if _current_task == null:
 		return
-	if _revealed_hint_count < _current_task.hints.size():
+	var active_hints: PackedStringArray = _current_task.get_hints(_code_language)
+	if active_hints.is_empty():
+		return
+	if _revealed_hint_count < active_hints.size():
 		_revealed_hint_count += 1
 		_rebuild_hints_ui()
 
@@ -328,7 +339,8 @@ func _rebuild_hints_ui() -> void:
 	for child: Node in _hints_list_vbox.get_children():
 		child.queue_free()
 
-	var total_hints: int = _current_task.hints.size() if _current_task != null else 0
+	var active_hints: PackedStringArray = _current_task.get_hints(_code_language) if _current_task != null else PackedStringArray()
+	var total_hints: int = active_hints.size()
 	_hints_section.visible = total_hints > 0
 	if total_hints == 0:
 		return
@@ -358,7 +370,7 @@ func _rebuild_hints_ui() -> void:
 		lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		lbl.add_theme_font_size_override("normal_font_size", 12)
 		lbl.add_theme_color_override("default_color", primary_col)
-		lbl.text = _format_tooltip_bbcode("%d. %s" % [i + 1, _current_task.hints[i]])
+		lbl.text = _format_tooltip_bbcode("%d. %s" % [i + 1, active_hints[i]])
 		_wire_rich_text_hover(lbl)
 		hint_card.add_child(lbl)
 		_hints_list_vbox.add_child(hint_card)
@@ -366,7 +378,7 @@ func _rebuild_hints_ui() -> void:
 
 func _get_catalog() -> MiniScriptApiCatalog:
 	if _api_catalog == null:
-		_api_catalog = MiniScriptApiCatalog.get_default()
+		_api_catalog = MiniScriptApiCatalog.get_for_language(_code_language)
 	return _api_catalog
 
 

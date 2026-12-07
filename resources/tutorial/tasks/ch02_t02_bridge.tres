@@ -15,6 +15,15 @@ for i in range(3):
 "
 hints = PackedStringArray("Em cada repetição do loop, dê 1 passo para a direita (caindo no canal) e coloque um bloco abaixo dos pés com place_down(\"stone\").", "Depois que o loop preencher os 3 blocos, dê mais 1 passo para a direita para chegar em (64, 29).", "Exemplo de código:\nfor i in range(3):\n\tmove_right()\n\tplace_down(\"stone\")\nmove_right()")
 highlighted_commands = PackedStringArray("place_down(\"stone\")", "for i in range(3):", "move_right()")
+title_pt = "2. Construir a Ponte"
+objective_text_pt = "Preencha os 3 espaços do canal em x=61..63 com blocos usando 'para' e colocar_baixo(), e atravesse até (64, 29)."
+starter_code_pt = "# Dica: ao andar para dentro do canal de 1 bloco e chamar colocar_baixo(\"pedra\"),
+# o Miner sobe no bloco que acabou de colocar!
+para i em intervalo(3):
+	passar
+"
+hints_pt = PackedStringArray("Em cada repetição do loop, dê 1 passo para a direita (caindo no canal) e coloque um bloco abaixo dos pés com colocar_baixo(\"pedra\").", "Depois que o loop preencher os 3 blocos, dê mais 1 passo para a direita para chegar em (64, 29).", "Exemplo de código:\npara i em intervalo(3):\n\tmover_direita()\n\tcolocar_baixo(\"pedra\")\nmover_direita()")
+highlighted_commands_pt = PackedStringArray("colocar_baixo(\"pedra\")", "para i em intervalo(3):", "mover_direita()")
 complete_immediately_on_goals = false
 use_revisit_spawn = true
 revisit_spawn_pos = Vector2i(60, 29)

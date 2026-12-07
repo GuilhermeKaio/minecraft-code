@@ -6,6 +6,7 @@ extends Resource
 @export var chapter_id: String = "chapter_01"
 @export var title: String = "01 / Capítulo"
 @export_multiline var summary: String = ""
+@export_multiline var summary_pt: String = ""
 
 @export_group("World Setup")
 @export var use_default_sandbox: bool = true
@@ -28,6 +29,13 @@ extends Resource
 
 @export_group("Tasks")
 @export var tasks: Array[TutorialTask] = []
+
+
+## Returns the localized chapter summary for `lang` (falling back to `summary`).
+func get_summary(lang: int) -> String:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not summary_pt.is_empty():
+		return summary_pt
+	return summary
 
 
 ## Returns a deep copy of initial_inventory so runtime mutations never alter the Resource.

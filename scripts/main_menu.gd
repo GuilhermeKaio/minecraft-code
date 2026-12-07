@@ -57,17 +57,27 @@ func _connect_signals() -> void:
 
 
 func _on_tutorial_pressed() -> void:
+	var tm := get_node_or_null("/root/TransitionManager")
+	if tm != null and tm.is_transitioning():
+		return
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
 		session.start_tutorial()
+	elif tm != null:
+		tm.change_scene("res://scenes/main.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
 func _on_creative_pressed() -> void:
+	var tm := get_node_or_null("/root/TransitionManager")
+	if tm != null and tm.is_transitioning():
+		return
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
 		session.start_creative()
+	elif tm != null:
+		tm.change_scene("res://scenes/main.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
 

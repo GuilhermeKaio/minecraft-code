@@ -15,6 +15,15 @@ if inspect_right() == \"iron\":
 "
 hints = PackedStringArray("inspect_right() retorna o nome do bloco à direita como texto, por exemplo \"stone\" ou \"iron\".", "Substitua 'pass' por mine_right() dentro do bloco 'if'.", "Exemplo de código:\nif inspect_right() == \"iron\":\n\tmine_right()")
 highlighted_commands = PackedStringArray("inspect_right()", "inspect_left()", "if cond:")
+title_pt = "1. Inspecionar e Decidir (se)"
+objective_text_pt = "Use inspecionar_direita() com 'se' para verificar se há ferro à direita e minerá-lo apenas quando for \"ferro\"."
+starter_code_pt = "# Use inspecionar_direita() para descobrir qual bloco está à sua direita
+# Se o bloco for \"ferro\", quebre-o com minerar_direita()
+se inspecionar_direita() == \"ferro\":
+	passar
+"
+hints_pt = PackedStringArray("inspecionar_direita() retorna o nome do bloco à direita como texto, por exemplo \"pedra\" ou \"ferro\".", "Substitua 'passar' por minerar_direita() dentro do bloco 'se'.", "Exemplo de código:\nse inspecionar_direita() == \"ferro\":\n\tminerar_direita()")
+highlighted_commands_pt = PackedStringArray("inspecionar_direita()", "inspecionar_esquerda()", "se cond:")
 complete_immediately_on_goals = false
 required_collected_items = {
 "iron": 1

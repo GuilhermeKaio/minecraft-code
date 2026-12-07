@@ -10,6 +10,7 @@ script = ExtResource("1_chap")
 chapter_id = "chapter_02_loops_building"
 title = "02 / Repetição e Construção"
 summary = "Domine loops 'for' para caminhar, construir pontes e escalar obstáculos."
+summary_pt = "Domine loops 'para' para caminhar, construir pontes e escalar obstáculos."
 use_default_sandbox = true
 use_procedural_terrain = false
 custom_blocks = {

@@ -6,6 +6,7 @@ signal doc_symbol_hovered(doc: CodeSymbolDoc, global_mouse_pos: Vector2)
 signal doc_symbol_hover_ended
 
 var api_catalog: MiniScriptApiCatalog
+var code_language: int = MiniScriptLanguage.CodeLanguage.PT
 var completion_func_color: Color = Color("#953800")
 var completion_keyword_color: Color = Color("#CF222E")
 var completion_user_func_color: Color = Color("#0550AE")
@@ -16,14 +17,14 @@ var _user_func_regex: RegEx = null
 
 func _ready() -> void:
 	if api_catalog == null:
-		api_catalog = MiniScriptApiCatalog.get_default()
+		api_catalog = MiniScriptApiCatalog.get_for_language(code_language)
 
 	code_completion_enabled = true
 	var prefixes: Array[String] = [".", "_"]
 	code_completion_prefixes = prefixes
 
 	_user_func_regex = RegEx.new()
-	_user_func_regex.compile("^\\s*(?:func|def)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)]*)\\)\\s*:")
+	_user_func_regex.compile("^\\s*(?:func|def|funcao|função)\\s+([A-Za-z_À-ÖØ-öø-ÿ][A-Za-z0-9_À-ÖØ-öø-ÿ]*)\\s*\\(([^)]*)\\)\\s*:")
 
 	code_completion_requested.connect(_on_code_completion_requested)
 	text_changed.connect(_on_editor_text_changed)
@@ -45,6 +46,14 @@ func _gui_input(event: InputEvent) -> void:
 		_update_hover_at_pos(mm.position)
 	elif event is InputEventMouseButton:
 		_clear_hover()
+
+
+## Switches the active documentation/completion catalog to `lang`.
+func set_code_language(lang: int) -> void:
+	code_language = lang
+	api_catalog = MiniScriptApiCatalog.get_for_language(lang)
+	_clear_hover()
+	cancel_code_completion()
 
 
 ## Updates the symbol colors used inside the native code completion popup.
@@ -72,7 +81,13 @@ func get_symbol_at_line_column(line_idx: int, col_idx: int) -> CodeSymbolDoc:
 		end_col += 1
 
 	var word: String = line_text.substr(start_col, end_col - start_col + 1)
-	return api_catalog.get_doc(word)
+	var doc: CodeSymbolDoc = api_catalog.get_doc(word)
+	if doc == null:
+		var alt_lang: int = MiniScriptLanguage.CodeLanguage.EN if code_language == MiniScriptLanguage.CodeLanguage.PT else MiniScriptLanguage.CodeLanguage.PT
+		var alt_catalog: MiniScriptApiCatalog = MiniScriptApiCatalog.get_for_language(alt_lang)
+		if alt_catalog != null:
+			doc = alt_catalog.get_doc(word)
+	return doc
 
 
 func _update_hover_at_pos(local_pos: Vector2) -> void:
@@ -199,7 +214,7 @@ func _get_completion_context() -> Dictionary:
 		while obj_start > 0 and _is_ident_char(before[obj_start - 1]):
 			obj_start -= 1
 		var obj_name: String = before.substr(obj_start, obj_end - obj_start)
-		if obj_name != "miner":
+		if obj_name != "miner" and obj_name != "minerador":
 			return {"valid": false}
 		after_dot = true
 
@@ -237,7 +252,4 @@ func _get_matching_user_functions(prefix: String) -> Array[Dictionary]:
 
 
 func _is_ident_char(c: String) -> bool:
-	if c.is_empty():
-		return false
-	var code: int = c.unicode_at(0)
-	return (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code == 95
+	return MiniScriptLanguage.is_ident_char(c)

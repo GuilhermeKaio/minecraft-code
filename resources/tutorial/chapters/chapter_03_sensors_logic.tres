@@ -10,6 +10,7 @@ script = ExtResource("1_chap")
 chapter_id = "chapter_03_sensors_logic"
 title = "03 / Sensores e Decisões"
 summary = "Use inspect_*, condicionais 'if' e loops 'while' para tomar decisões e retornar à superfície."
+summary_pt = "Use inspecionar_*, condicionais 'se' e loops 'enquanto' para tomar decisões e retornar à superfície."
 use_default_sandbox = true
 use_procedural_terrain = false
 custom_blocks = {

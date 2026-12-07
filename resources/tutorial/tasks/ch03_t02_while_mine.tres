@@ -19,6 +19,19 @@ while inspect_down() != \"bedrock\":
 "
 hints = PackedStringArray("Dentro do loop 'while', você já está verificando ouro à esquerda e à direita — falta escavar para baixo a cada passo.", "Adicione mine_down() no final do corpo do 'while' para descer continuamente até a bedrock.", "Exemplo de código:\nwhile inspect_down() != \"bedrock\":\n\tif inspect_right() == \"gold\":\n\t\tmine_right()\n\tif inspect_left() == \"gold\":\n\t\tmine_left()\n\tmine_down()")
 highlighted_commands = PackedStringArray("while cond:", "inspect_down()", "mine_down()", "inspect_left()")
+title_pt = "2. Escavar até a Bedrock (enquanto)"
+objective_text_pt = "Cave para baixo com 'enquanto' usando inspecionar_baixo() != \"bedrock\", chegue em Y ≤ 2 e colete 1 ouro nas laterais."
+starter_code_pt = "# Cave até encontrar bedrock abaixo, verificando as laterais em busca de ouro (\"ouro\")
+enquanto inspecionar_baixo() != \"bedrock\":
+	se inspecionar_direita() == \"ouro\":
+		minerar_direita()
+	se inspecionar_esquerda() == \"ouro\":
+		minerar_esquerda()
+	# Cave para baixo aqui:
+	
+"
+hints_pt = PackedStringArray("Dentro do loop 'enquanto', você já está verificando ouro à esquerda e à direita — falta escavar para baixo a cada passo.", "Adicione minerar_baixo() no final do corpo do 'enquanto' para descer continuamente até a bedrock.", "Exemplo de código:\nenquanto inspecionar_baixo() != \"bedrock\":\n\tse inspecionar_direita() == \"ouro\":\n\t\tminerar_direita()\n\tse inspecionar_esquerda() == \"ouro\":\n\t\tminerar_esquerda()\n\tminerar_baixo()")
+highlighted_commands_pt = PackedStringArray("enquanto cond:", "inspecionar_baixo()", "minerar_baixo()", "inspecionar_esquerda()")
 complete_immediately_on_goals = true
 use_revisit_spawn = true
 revisit_spawn_pos = Vector2i(56, 29)

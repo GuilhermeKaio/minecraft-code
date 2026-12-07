@@ -16,6 +16,7 @@ const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle
 @onready var _wrapper: VBoxContainer = $CenterContainer/OptionsWrapper
 @onready var _audio_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/AudioTabBtn
 @onready var _video_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/VideoTabBtn
+@onready var _code_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/CodeTabBtn
 @onready var _controls_tab: Button = $CenterContainer/OptionsWrapper/TabsRow/ControlsTabBtn
 @onready var _main_card: PanelContainer = $CenterContainer/OptionsWrapper/MainCard
 @onready var _header_panel: PanelContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/HeaderPanel
@@ -30,6 +31,10 @@ const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle
 @onready var _shadows_check: CheckButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/ShadowsBox/ShadowsCheck
 @onready var _render_scale_slider: HSlider = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleSlider
 @onready var _render_scale_value_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/VideoGrid/RenderScaleBox/RenderScaleValueLabel
+@onready var _code_grid: VBoxContainer = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid
+@onready var _code_lang_label: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow/CodeLangLabel
+@onready var _code_lang_select: OptionButton = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow/CodeLangSelect
+@onready var _code_lang_hint_label: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangHintLabel
 @onready var _placeholder_lbl: Label = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/PlaceholderLabel
 @onready var _cancel_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/CancelButton
 @onready var _apply_btn: Button = $CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/FooterRow/ApplyButton
@@ -37,6 +42,7 @@ const SLIDER_GRABBER_TEX: Texture2D = preload("res://assets/ui/blue/slide_hangle
 var _snapshot: Dictionary = {}
 var _active_tab: int = 0
 var _syncing_video: bool = false
+var _syncing_code: bool = false
 
 
 func _ready() -> void:
@@ -45,6 +51,7 @@ func _ready() -> void:
 	_ensure_bus("Music")
 	_ensure_bus("SFX")
 	_setup_video_controls()
+	_setup_code_controls()
 	_apply_styles()
 
 	_backdrop.gui_input.connect(func(event: InputEvent) -> void:
@@ -53,7 +60,8 @@ func _ready() -> void:
 	)
 	_audio_tab.pressed.connect(func() -> void: _select_tab(0))
 	_video_tab.pressed.connect(func() -> void: _select_tab(1))
-	_controls_tab.pressed.connect(func() -> void: _select_tab(2))
+	_code_tab.pressed.connect(func() -> void: _select_tab(2))
+	_controls_tab.pressed.connect(func() -> void: _select_tab(3))
 
 	_master_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("Master", v))
 	_music_slider.value_changed.connect(func(v: float) -> void: _set_bus_linear("Music", v))
@@ -61,6 +69,7 @@ func _ready() -> void:
 	_mute_check.toggled.connect(func(m: bool) -> void: AudioServer.set_bus_mute(0, m))
 
 	_quality_select.item_selected.connect(_on_quality_preset_selected)
+	_code_lang_select.item_selected.connect(_on_code_lang_selected)
 	_shadows_check.toggled.connect(func(_v: bool) -> void: _on_custom_video_changed())
 	_render_scale_slider.value_changed.connect(func(v: float) -> void:
 		_render_scale_value_lbl.text = "%d%%" % roundi(v * 100.0)
@@ -77,6 +86,30 @@ func _setup_video_controls() -> void:
 	_quality_select.add_item("Médio (Padrão)")
 	_quality_select.add_item("Alto")
 	_quality_select.add_item("Personalizado")
+
+
+func _setup_code_controls() -> void:
+	_code_lang_select.clear()
+	_code_lang_select.add_item("Português (PT-BR)")
+	_code_lang_select.add_item("Inglês (EN)")
+
+
+func _sync_code_ui_from_session() -> void:
+	var session := get_node_or_null("/root/GameSession")
+	_syncing_code = true
+	if session != null:
+		_code_lang_select.select(clampi(int(session.code_language), 0, 1))
+	else:
+		_code_lang_select.select(0)
+	_syncing_code = false
+
+
+func _on_code_lang_selected(idx: int) -> void:
+	if _syncing_code:
+		return
+	var session := get_node_or_null("/root/GameSession")
+	if session != null:
+		session.set_code_language(idx, true)
 
 
 func _sync_video_ui_from_session() -> void:
@@ -132,12 +165,14 @@ func open_options() -> void:
 		"shadows_enabled": bool(session.shadows_enabled) if session != null else true,
 		"bg_layer_count": int(session.bg_layer_count) if session != null else 24,
 		"render_scale_3d": float(session.render_scale_3d) if session != null else 1.0,
+		"code_language": int(session.code_language) if session != null else MiniScriptLanguage.CodeLanguage.PT,
 	}
 	_master_slider.set_value_no_signal(_snapshot["master"])
 	_music_slider.set_value_no_signal(_snapshot["music"])
 	_sfx_slider.set_value_no_signal(_snapshot["sfx"])
 	_mute_check.set_pressed_no_signal(_snapshot["mute"])
 	_sync_video_ui_from_session()
+	_sync_code_ui_from_session()
 	_select_tab(0)
 	visible = true
 	_wrapper.pivot_offset = _wrapper.size * 0.5
@@ -164,6 +199,7 @@ func _cancel_and_close() -> void:
 				float(_snapshot["render_scale_3d"]),
 				true
 			)
+			session.set_code_language(int(_snapshot.get("code_language", MiniScriptLanguage.CodeLanguage.PT)), true)
 	visible = false
 	closed.emit()
 
@@ -185,10 +221,12 @@ func _select_tab(idx: int) -> void:
 	_active_tab = idx
 	_audio_grid.visible = (idx == 0)
 	_video_grid.visible = (idx == 1)
-	_placeholder_lbl.visible = (idx == 2)
+	_code_grid.visible = (idx == 2)
+	_placeholder_lbl.visible = (idx == 3)
 	_style_tab(_audio_tab, idx == 0)
 	_style_tab(_video_tab, idx == 1)
-	_style_tab(_controls_tab, idx == 2)
+	_style_tab(_code_tab, idx == 2)
+	_style_tab(_controls_tab, idx == 3)
 
 
 func _ensure_bus(bus_name: String) -> void:
@@ -324,4 +362,11 @@ func _apply_styles() -> void:
 	_quality_select.add_theme_stylebox_override("pressed", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color(0.92, 0.94, 0.95, 1.0)))
 	_quality_select.add_theme_color_override("font_color", Color("#1A1A1A"))
 	_quality_select.add_theme_color_override("font_hover_color", Color("#1A1A1A"))
+	_code_lang_label.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_code_lang_hint_label.add_theme_color_override("font_color", Color("#2E403B"))
+	_code_lang_select.add_theme_stylebox_override("normal", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color.WHITE))
+	_code_lang_select.add_theme_stylebox_override("hover", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color(0.95, 0.98, 0.97, 1.0)))
+	_code_lang_select.add_theme_stylebox_override("pressed", _make_tex(GREY_FLAT_TEX, 12, 6, 6, false, Color(0.92, 0.94, 0.95, 1.0)))
+	_code_lang_select.add_theme_color_override("font_color", Color("#1A1A1A"))
+	_code_lang_select.add_theme_color_override("font_hover_color", Color("#1A1A1A"))
 	_placeholder_lbl.add_theme_color_override("font_color", Color("#2E403B"))

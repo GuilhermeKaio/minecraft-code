@@ -1,0 +1,523 @@
+[gd_resource type="Resource" script_class="MiniScriptApiCatalog" load_steps=44 format=3]
+
+[ext_resource type="Script" path="res://scripts/mini_script_api_catalog.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://scripts/code_symbol_doc.gd" id="2_sym"]
+
+[sub_resource type="Resource" id="CodeSymbolDoc_mover_direita"]
+script = ExtResource("2_sym")
+symbol_name = "mover_direita"
+kind = "function"
+category = "Movimento"
+is_miner_member = true
+signature = "mover_direita(passos = 1) -> bool"
+insert_text = "mover_direita()"
+description = "Move o Miner para a direita (+X). Sobe automaticamente degraus de 1 bloco se houver espaço livre."
+return_info = "Retorna verdadeiro se conseguiu se mover ou falso se encontrou um obstáculo."
+example = "mover_direita()
+mover_direita(3)"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_mover_esquerda"]
+script = ExtResource("2_sym")
+symbol_name = "mover_esquerda"
+kind = "function"
+category = "Movimento"
+is_miner_member = true
+signature = "mover_esquerda(passos = 1) -> bool"
+insert_text = "mover_esquerda()"
+description = "Move o Miner para a esquerda (-X). Sobe automaticamente degraus de 1 bloco se houver espaço livre."
+return_info = "Retorna verdadeiro se conseguiu se mover ou falso se encontrou um obstáculo."
+example = "mover_esquerda()
+mover_esquerda(2)"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_pular"]
+script = ExtResource("2_sym")
+symbol_name = "pular"
+kind = "function"
+category = "Movimento"
+is_miner_member = true
+signature = "pular() -> bool"
+insert_text = "pular()"
+description = "Faz o Miner pular. Se houver um bloco de 1 de altura à frente na direção do olhar, salta sobre ele."
+return_info = "Retorna verdadeiro se o salto ocorreu ou falso se o teto estiver bloqueado."
+example = "pular()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_minerar_direita"]
+script = ExtResource("2_sym")
+symbol_name = "minerar_direita"
+kind = "function"
+category = "Mineração"
+is_miner_member = true
+signature = "minerar_direita() -> bool"
+insert_text = "minerar_direita()"
+description = "Minera o bloco imediatamente à direita do Miner (na altura dos pés) e o guarda no inventário."
+return_info = "Retorna verdadeiro se quebrou um bloco ou falso se for \"ar\" ou \"bedrock\"."
+example = "se inspecionar_direita() != \"ar\":
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_minerar_esquerda"]
+script = ExtResource("2_sym")
+symbol_name = "minerar_esquerda"
+kind = "function"
+category = "Mineração"
+is_miner_member = true
+signature = "minerar_esquerda() -> bool"
+insert_text = "minerar_esquerda()"
+description = "Minera o bloco imediatamente à esquerda do Miner (na altura dos pés) e o guarda no inventário."
+return_info = "Retorna verdadeiro se quebrou um bloco ou falso se for \"ar\" ou \"bedrock\"."
+example = "minerar_esquerda()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_minerar_cima"]
+script = ExtResource("2_sym")
+symbol_name = "minerar_cima"
+kind = "function"
+category = "Mineração"
+is_miner_member = true
+signature = "minerar_cima() -> bool"
+insert_text = "minerar_cima()"
+description = "Minera o bloco logo acima da cabeça do Miner e o guarda no inventário."
+return_info = "Retorna verdadeiro se quebrou um bloco ou falso se for \"ar\" ou \"bedrock\"."
+example = "se inspecionar_cima() != \"ar\":
+	minerar_cima()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_minerar_baixo"]
+script = ExtResource("2_sym")
+symbol_name = "minerar_baixo"
+kind = "function"
+category = "Mineração"
+is_miner_member = true
+signature = "minerar_baixo() -> bool"
+insert_text = "minerar_baixo()"
+description = "Minera o bloco abaixo dos pés do Miner. Após quebrar, o Miner cai automaticamente por gravidade."
+return_info = "Retorna verdadeiro se quebrou um bloco ou falso se for \"ar\" ou \"bedrock\"."
+example = "enquanto inspecionar_baixo() != \"bedrock\":
+	minerar_baixo()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_colocar_direita"]
+script = ExtResource("2_sym")
+symbol_name = "colocar_direita"
+kind = "function"
+category = "Construção"
+is_miner_member = true
+signature = "colocar_direita(bloco = \"pedra\") -> bool"
+insert_text = "colocar_direita(\"pedra\")"
+description = "Coloca um bloco do inventário à direita do Miner (na altura dos pés). Aceita \"qualquer\" para usar qualquer bloco disponível."
+return_info = "Retorna verdadeiro se o bloco foi colocado ou falso se não havia espaço ou material."
+example = "colocar_direita(\"madeira\")"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_colocar_esquerda"]
+script = ExtResource("2_sym")
+symbol_name = "colocar_esquerda"
+kind = "function"
+category = "Construção"
+is_miner_member = true
+signature = "colocar_esquerda(bloco = \"pedra\") -> bool"
+insert_text = "colocar_esquerda(\"pedra\")"
+description = "Coloca um bloco do inventário à esquerda do Miner (na altura dos pés). Aceita \"qualquer\"."
+return_info = "Retorna verdadeiro se o bloco foi colocado ou falso se falhou."
+example = "colocar_esquerda(\"pedra\")"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_colocar_cima"]
+script = ExtResource("2_sym")
+symbol_name = "colocar_cima"
+kind = "function"
+category = "Construção"
+is_miner_member = true
+signature = "colocar_cima(bloco = \"pedra\") -> bool"
+insert_text = "colocar_cima(\"pedra\")"
+description = "Coloca um bloco do inventário logo acima da cabeça do Miner. Aceita \"qualquer\"."
+return_info = "Retorna verdadeiro se o bloco foi colocado ou falso se falhou."
+example = "colocar_cima(\"pedra\")"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_colocar_baixo"]
+script = ExtResource("2_sym")
+symbol_name = "colocar_baixo"
+kind = "function"
+category = "Construção"
+is_miner_member = true
+signature = "colocar_baixo(bloco = \"pedra\") -> bool"
+insert_text = "colocar_baixo(\"pedra\")"
+description = "Coloca um bloco abaixo dos pés. Se o Miner estiver em chão sólido e houver espaço acima, ele sobe 1 bloco fazendo um pilar."
+return_info = "Retorna verdadeiro se o bloco foi colocado ou falso se o teto ou inventário impedirem."
+example = "colocar_baixo(\"qualquer\")"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspecionar_direita"]
+script = ExtResource("2_sym")
+symbol_name = "inspecionar_direita"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspecionar_direita() -> texto"
+insert_text = "inspecionar_direita()"
+description = "Verifica sem gastar ações qual bloco está imediatamente à direita do Miner."
+return_info = "Retorna o nome do bloco: \"ar\", \"grama\", \"terra\", \"pedra\", \"madeira\", \"ferro\", \"ouro\", \"diamante\" ou \"bedrock\"."
+example = "se inspecionar_direita() == \"ferro\":
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspecionar_esquerda"]
+script = ExtResource("2_sym")
+symbol_name = "inspecionar_esquerda"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspecionar_esquerda() -> texto"
+insert_text = "inspecionar_esquerda()"
+description = "Verifica sem gastar ações qual bloco está imediatamente à esquerda do Miner."
+return_info = "Retorna o nome do bloco (ex.: \"ar\", \"pedra\", \"ouro\", \"bedrock\")."
+example = "se inspecionar_esquerda() == \"ouro\":
+	minerar_esquerda()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspecionar_cima"]
+script = ExtResource("2_sym")
+symbol_name = "inspecionar_cima"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspecionar_cima() -> texto"
+insert_text = "inspecionar_cima()"
+description = "Verifica qual bloco está logo acima da cabeça do Miner."
+return_info = "Retorna o nome do bloco (ex.: \"ar\", \"terra\", \"bedrock\")."
+example = "se inspecionar_cima() != \"ar\":
+	minerar_cima()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspecionar_baixo"]
+script = ExtResource("2_sym")
+symbol_name = "inspecionar_baixo"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspecionar_baixo() -> texto"
+insert_text = "inspecionar_baixo()"
+description = "Verifica qual bloco está imediatamente abaixo dos pés do Miner."
+return_info = "Retorna o nome do bloco (ex.: \"grama\", \"pedra\", \"bedrock\")."
+example = "enquanto inspecionar_baixo() != \"bedrock\":
+	minerar_baixo()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_obter_pos"]
+script = ExtResource("2_sym")
+symbol_name = "obter_pos"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "obter_pos() -> {x, y}"
+insert_text = "obter_pos()"
+description = "Obtém a coordenada atual (X, Y) dos pés do Miner no grid do mundo."
+return_info = "Retorna um dicionário com as chaves .x e .y (ex.: obter_pos().y)."
+example = "enquanto obter_pos().y < 29:
+	colocar_baixo(\"qualquer\")"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_obter_inventario"]
+script = ExtResource("2_sym")
+symbol_name = "obter_inventario"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "obter_inventario() -> Dicionário"
+insert_text = "obter_inventario()"
+description = "Consulta a quantidade de cada bloco armazenado no inventário atual do Miner."
+return_info = "Retorna um dicionário com contagens por bloco (ex.: obter_inventario()[\"ferro\"])."
+example = "imprimir(obter_inventario()[\"pedra\"])"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_imprimir"]
+script = ExtResource("2_sym")
+symbol_name = "imprimir"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "imprimir(valor, ...)"
+insert_text = "imprimir("
+description = "Exibe mensagens e valores no painel de status abaixo do editor de código para depuração."
+return_info = ""
+example = "imprimir(\"Altura:\", obter_pos().y)"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_intervalo"]
+script = ExtResource("2_sym")
+symbol_name = "intervalo"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "intervalo(inicio, fim, passo = 1) -> Lista"
+insert_text = "intervalo("
+description = "Gera uma sequência numérica para usar em loops 'para'. Aceita intervalo(n) ou intervalo(inicio, fim)."
+return_info = "Retorna uma lista de inteiros."
+example = "para i em intervalo(4):
+	mover_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_tamanho"]
+script = ExtResource("2_sym")
+symbol_name = "tamanho"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "tamanho(colecao) -> int"
+insert_text = "tamanho("
+description = "Retorna a quantidade de elementos de uma lista, dicionário ou o tamanho de um texto."
+return_info = "Retorna um número inteiro."
+example = "tamanho([\"ferro\", \"ouro\"])"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_texto"]
+script = ExtResource("2_sym")
+symbol_name = "texto"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "texto(valor) -> String"
+insert_text = "texto("
+description = "Converte um número ou outro valor para texto."
+return_info = "Retorna o valor convertido em texto."
+example = "imprimir(\"X=\" + texto(obter_pos().x))"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inteiro"]
+script = ExtResource("2_sym")
+symbol_name = "inteiro"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "inteiro(valor) -> int"
+insert_text = "inteiro("
+description = "Converte um número decimal ou texto numérico para inteiro."
+return_info = "Retorna o valor inteiro."
+example = "inteiro(3.9)"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_abs"]
+script = ExtResource("2_sym")
+symbol_name = "abs"
+kind = "function"
+category = "Utilitários"
+is_miner_member = false
+signature = "abs(numero) -> numero"
+insert_text = "abs("
+description = "Calcula o valor absoluto (sem sinal negativo) de um número."
+return_info = "Retorna a magnitude positiva do número."
+example = "abs(-5)"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_se"]
+script = ExtResource("2_sym")
+symbol_name = "se"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "se condicao:"
+insert_text = "se "
+description = "Executa o bloco indentado somente se a condição informada for verdadeira."
+return_info = ""
+example = "se inspecionar_direita() == \"ferro\":
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_senao_se"]
+script = ExtResource("2_sym")
+symbol_name = "senao se"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "senao se condicao:"
+insert_text = "senao se "
+description = "Testa uma condição alternativa quando o 'se' anterior foi falso. Também aceita 'senao_se'."
+return_info = ""
+example = "senao se inspecionar_direita() == \"ouro\":
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_senao"]
+script = ExtResource("2_sym")
+symbol_name = "senao"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "senao:"
+insert_text = "senao:"
+description = "Executa um bloco padrão quando nenhuma das condições anteriores ('se'/'senao se') foi atendida."
+return_info = ""
+example = "senao:
+	mover_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_para"]
+script = ExtResource("2_sym")
+symbol_name = "para"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "para var em sequencia:"
+insert_text = "para "
+description = "Repete o bloco indentado um número definido de vezes usando intervalo(n) ou percorrendo uma lista."
+return_info = ""
+example = "para passo em intervalo(4):
+	mover_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_em"]
+script = ExtResource("2_sym")
+symbol_name = "em"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "item em colecao"
+insert_text = "em "
+description = "Verifica se um elemento pertence a uma lista/texto ou itera em loops 'para'."
+return_info = ""
+example = "se inspecionar_direita() em [\"ferro\", \"ouro\"]:
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_enquanto"]
+script = ExtResource("2_sym")
+symbol_name = "enquanto"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "enquanto condicao:"
+insert_text = "enquanto "
+description = "Repete o bloco indentado continuamente enquanto a condição permanecer verdadeira."
+return_info = ""
+example = "enquanto inspecionar_baixo() != \"bedrock\":
+	minerar_baixo()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_funcao"]
+script = ExtResource("2_sym")
+symbol_name = "funcao"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "funcao nome(parametros):"
+insert_text = "funcao "
+description = "Define uma função reutilizável com nome e parâmetros opcionais."
+return_info = ""
+example = "funcao cavar_ouro():
+	se inspecionar_direita() == \"ouro\":
+		minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_retornar"]
+script = ExtResource("2_sym")
+symbol_name = "retornar"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "retornar [valor]"
+insert_text = "retornar"
+description = "Encerra a função atual imediatamente e opcionalmente devolve um valor."
+return_info = ""
+example = "retornar verdadeiro"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_parar"]
+script = ExtResource("2_sym")
+symbol_name = "parar"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "parar"
+insert_text = "parar"
+description = "Interrompe imediatamente o loop ('para' ou 'enquanto') em andamento."
+return_info = ""
+example = "se inspecionar_baixo() == \"bedrock\":
+	parar"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_continuar"]
+script = ExtResource("2_sym")
+symbol_name = "continuar"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "continuar"
+insert_text = "continuar"
+description = "Pula o restante da iteração atual e avança para o próximo ciclo do loop."
+return_info = ""
+example = "se mover_direita():
+	continuar"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_var"]
+script = ExtResource("2_sym")
+symbol_name = "var"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "var nome = valor"
+insert_text = "var "
+description = "Declara uma variável (opcional no MiniScript) para armazenar valores."
+return_info = ""
+example = "var bloco = inspecionar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_passar"]
+script = ExtResource("2_sym")
+symbol_name = "passar"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "passar"
+insert_text = "passar"
+description = "Instrução vazia usada como marcador dentro de um bloco indentado ainda sem código."
+return_info = ""
+example = "para i em intervalo(3):
+	passar"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_e"]
+script = ExtResource("2_sym")
+symbol_name = "e"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "cond_a e cond_b"
+insert_text = "e "
+description = "Operador lógico E: verdadeiro somente se ambas as condições forem verdadeiras."
+return_info = ""
+example = "se a > 0 e b > 0:"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_ou"]
+script = ExtResource("2_sym")
+symbol_name = "ou"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "cond_a ou cond_b"
+insert_text = "ou "
+description = "Operador lógico OU: verdadeiro se pelo menos uma das condições for verdadeira."
+return_info = ""
+example = "se bloco == \"ouro\" ou bloco == \"diamante\":"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_nao"]
+script = ExtResource("2_sym")
+symbol_name = "nao"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "nao condicao"
+insert_text = "nao "
+description = "Inverte uma condição booleana (verdadeiro vira falso e vice-versa)."
+return_info = ""
+example = "se nao mover_direita():
+	minerar_direita()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_verdadeiro"]
+script = ExtResource("2_sym")
+symbol_name = "verdadeiro"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "verdadeiro"
+insert_text = "verdadeiro"
+description = "Valor booleano verdadeiro."
+return_info = ""
+example = "enquanto verdadeiro:"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_falso"]
+script = ExtResource("2_sym")
+symbol_name = "falso"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "falso"
+insert_text = "falso"
+description = "Valor booleano falso."
+return_info = ""
+example = "var encontrou = falso"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_nulo"]
+script = ExtResource("2_sym")
+symbol_name = "nulo"
+kind = "keyword"
+category = "Estrutura"
+is_miner_member = false
+signature = "nulo"
+insert_text = "nulo"
+description = "Representa ausência de valor."
+return_info = ""
+example = "var item = nulo"
+
+[resource]
+script = ExtResource("1_catalog")
+symbols = Array[ExtResource("2_sym")]([SubResource("CodeSymbolDoc_mover_direita"), SubResource("CodeSymbolDoc_mover_esquerda"), SubResource("CodeSymbolDoc_pular"), SubResource("CodeSymbolDoc_minerar_direita"), SubResource("CodeSymbolDoc_minerar_esquerda"), SubResource("CodeSymbolDoc_minerar_cima"), SubResource("CodeSymbolDoc_minerar_baixo"), SubResource("CodeSymbolDoc_colocar_direita"), SubResource("CodeSymbolDoc_colocar_esquerda"), SubResource("CodeSymbolDoc_colocar_cima"), SubResource("CodeSymbolDoc_colocar_baixo"), SubResource("CodeSymbolDoc_inspecionar_direita"), SubResource("CodeSymbolDoc_inspecionar_esquerda"), SubResource("CodeSymbolDoc_inspecionar_cima"), SubResource("CodeSymbolDoc_inspecionar_baixo"), SubResource("CodeSymbolDoc_obter_pos"), SubResource("CodeSymbolDoc_obter_inventario"), SubResource("CodeSymbolDoc_imprimir"), SubResource("CodeSymbolDoc_intervalo"), SubResource("CodeSymbolDoc_tamanho"), SubResource("CodeSymbolDoc_texto"), SubResource("CodeSymbolDoc_inteiro"), SubResource("CodeSymbolDoc_abs"), SubResource("CodeSymbolDoc_se"), SubResource("CodeSymbolDoc_senao_se"), SubResource("CodeSymbolDoc_senao"), SubResource("CodeSymbolDoc_para"), SubResource("CodeSymbolDoc_em"), SubResource("CodeSymbolDoc_enquanto"), SubResource("CodeSymbolDoc_funcao"), SubResource("CodeSymbolDoc_retornar"), SubResource("CodeSymbolDoc_parar"), SubResource("CodeSymbolDoc_continuar"), SubResource("CodeSymbolDoc_var"), SubResource("CodeSymbolDoc_passar"), SubResource("CodeSymbolDoc_e"), SubResource("CodeSymbolDoc_ou"), SubResource("CodeSymbolDoc_nao"), SubResource("CodeSymbolDoc_verdadeiro"), SubResource("CodeSymbolDoc_falso"), SubResource("CodeSymbolDoc_nulo")])

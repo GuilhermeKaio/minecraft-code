@@ -57,3 +57,45 @@ extends Resource
 @export var required_constructs: Array[String] = []
 ## Required built-in command names (e.g., ["move_right"], ["inspect_down"], ["place_down"]).
 @export var required_commands: Array[String] = []
+
+@export_group("Portuguese Localization")
+@export var title_pt: String = ""
+@export_multiline var objective_text_pt: String = ""
+@export_multiline var starter_code_pt: String = ""
+@export var hints_pt: PackedStringArray = PackedStringArray()
+@export var highlighted_commands_pt: PackedStringArray = PackedStringArray()
+
+
+## Returns the localized task title for `lang` (falling back to `title`).
+func get_title(lang: int) -> String:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not title_pt.is_empty():
+		return title_pt
+	return title
+
+
+## Returns the localized task objective text for `lang` (falling back to `objective_text`).
+func get_objective_text(lang: int) -> String:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not objective_text_pt.is_empty():
+		return objective_text_pt
+	return objective_text
+
+
+## Returns the localized starter code for `lang` (falling back to `starter_code`).
+func get_starter_code(lang: int) -> String:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not starter_code_pt.is_empty():
+		return starter_code_pt
+	return starter_code
+
+
+## Returns the localized hints list for `lang` (falling back to `hints`).
+func get_hints(lang: int) -> PackedStringArray:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not hints_pt.is_empty():
+		return hints_pt
+	return hints
+
+
+## Returns the localized cheat-sheet command chips for `lang` (falling back to `highlighted_commands`).
+func get_highlighted_commands(lang: int) -> PackedStringArray:
+	if lang == MiniScriptLanguage.CodeLanguage.PT and not highlighted_commands_pt.is_empty():
+		return highlighted_commands_pt
+	return highlighted_commands

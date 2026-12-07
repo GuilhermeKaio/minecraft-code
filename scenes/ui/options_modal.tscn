@@ -54,6 +54,13 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 16
 text = "Vídeo"
 
+[node name="CodeTabBtn" type="Button" parent="CenterContainer/OptionsWrapper/TabsRow" unique_id=2021001042]
+custom_minimum_size = Vector2(126, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "Código"
+
 [node name="ControlsTabBtn" type="Button" parent="CenterContainer/OptionsWrapper/TabsRow" unique_id=2021001008]
 custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
@@ -231,6 +238,35 @@ theme_override_font_sizes/font_size = 15
 text = "100%"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="CodeGrid" type="VBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001043]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="CodeLangRow" type="HBoxContainer" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid" unique_id=2021001044]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="CodeLangLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow" unique_id=2021001045]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Linguagem do Código"
+vertical_alignment = 1
+
+[node name="CodeLangSelect" type="OptionButton" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid/CodeLangRow" unique_id=2021001046]
+custom_minimum_size = Vector2(260, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+
+[node name="CodeLangHintLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox/CodeGrid" unique_id=2021001047]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Define o idioma das palavras-chave, funções nativas, nomes de blocos, autocomplete e tarefas do tutorial. Comandos em inglês continuam compatíveis."
+autowrap_mode = 3
 
 [node name="PlaceholderLabel" type="Label" parent="CenterContainer/OptionsWrapper/MainCard/CardVBox/BodyMargin/BodyVBox" unique_id=2021001025]
 visible = false

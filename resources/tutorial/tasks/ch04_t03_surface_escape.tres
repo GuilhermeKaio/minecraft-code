@@ -13,6 +13,13 @@ starter_code = "# Como o terreno e procedural, a altura exata da superficie vari
 "
 hints = PackedStringArray("Lembre que blocos sólidos acima da cabeça impedem o Miner de subir ao usar place_down().", "Antes de place_down(\"any\"), verifique se inspect_up() != \"air\" e quebre com mine_up().", "Exemplo de código:\nwhile true:\n\tif inspect_up() != \"air\" and inspect_up() != \"bedrock\":\n\t\tmine_up()\n\tif not place_down(\"any\"):\n\t\tbreak")
 highlighted_commands = PackedStringArray("while cond:", "inspect_up()", "mine_up()", "place_down(\"any\")")
+title_pt = "3. Retorno da Expedição"
+objective_text_pt = "Saia das profundezas! Use 'enquanto' e colocar_baixo() (cavando o teto se precisar) até alcançar a superfície real desta seed."
+starter_code_pt = "# Como o terreno é procedural, a altura exata da superfície varia!
+# Suba até chegar acima do solo usando enquanto, inspecionar_cima(), minerar_cima() e colocar_baixo(\"qualquer\").
+"
+hints_pt = PackedStringArray("Lembre que blocos sólidos acima da cabeça impedem o Miner de subir ao usar colocar_baixo().", "Antes de colocar_baixo(\"qualquer\"), verifique se inspecionar_cima() != \"ar\" e quebre com minerar_cima().", "Exemplo de código:\nenquanto verdadeiro:\n\tse inspecionar_cima() != \"ar\" e inspecionar_cima() != \"bedrock\":\n\t\tminerar_cima()\n\tse nao colocar_baixo(\"qualquer\"):\n\t\tparar")
+highlighted_commands_pt = PackedStringArray("enquanto cond:", "inspecionar_cima()", "minerar_cima()", "colocar_baixo(\"qualquer\")")
 complete_immediately_on_goals = true
 require_surface_reached = true
 required_constructs = Array[String](["while"])

@@ -10,6 +10,7 @@ signal runtime_error(message: String, line_number: int)
 const MAX_OPS_WITHOUT_ACTION: int = 2500
 
 var miner: MinerAgent
+var code_language: int = MiniScriptLanguage.CodeLanguage.PT
 var stop_requested: bool = false
 var _ops_without_action: int = 0
 var _globals: Dictionary = {}
@@ -61,6 +62,7 @@ func execute(source_code: String, target_miner: MinerAgent) -> Dictionary:
 	_ops_without_action = 0
 	_globals = {
 		"miner": "MINER_OBJECT",
+		"minerador": "MINER_OBJECT",
 	}
 	_functions = {}
 	_batch_lines.clear()
@@ -248,8 +250,7 @@ func _is_digit(c: String) -> bool:
 
 
 func _is_alpha(c: String) -> bool:
-	var code: int = c.unicode_at(0)
-	return (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or code == 95
+	return MiniScriptLanguage.is_ident_start_char(c)
 
 
 # ============================================================================
@@ -279,6 +280,17 @@ class _Parser:
 		if tok["type"] != type:
 			return false
 		if value != null and tok["value"] != value:
+			return false
+		pos += 1
+		return true
+
+	func _kw(tok: Dictionary) -> String:
+		if tok.get("type") != "IDENT":
+			return ""
+		return MiniScriptLanguage.normalize_keyword(String(tok["value"]))
+
+	func _match_kw(canonical: String) -> bool:
+		if _kw(_peek()) != canonical:
 			return false
 		pos += 1
 		return true
@@ -341,23 +353,21 @@ class _Parser:
 		return stmts
 
 	func _parse_stmt() -> Dictionary:
-		var tok: Dictionary = _peek()
-		if tok["type"] == "IDENT":
-			var kw: String = tok["value"]
-			if kw == "if":
-				return _parse_if()
-			if kw == "while":
-				return _parse_while()
-			if kw == "for":
-				return _parse_for()
-			if kw == "func" or kw == "def":
-				return _parse_func()
+		var kw: String = _kw(_peek())
+		if kw == "if":
+			return _parse_if()
+		if kw == "while":
+			return _parse_while()
+		if kw == "for":
+			return _parse_for()
+		if kw == "func" or kw == "def":
+			return _parse_func()
 		var simple: Dictionary = _parse_simple_stmt()
 		_match("NEWLINE")
 		return simple
 
 	func _parse_if() -> Dictionary:
-		var line: int = _advance()["line"] # consume 'if'
+		var line: int = _advance()["line"] # consume 'if' / 'se'
 		var cond: Dictionary = _parse_expr()
 		if not _match("OP", ":"):
 			_fail("Esperava ':' apos condicao do 'if' na linha %d." % line, line)
@@ -367,8 +377,10 @@ class _Parser:
 		var else_body: Array = []
 
 		_skip_newlines()
-		while _peek()["type"] == "IDENT" and _peek()["value"] == "elif" and error == "":
+		while error == "" and (_kw(_peek()) == "elif" or (_kw(_peek()) == "else" and _kw(_peek(1)) == "if")):
 			var elif_line: int = _advance()["line"]
+			if _kw(tokens[pos - 1]) == "else":
+				_advance() # consume 'se' / 'if'
 			var elif_cond: Dictionary = _parse_expr()
 			if not _match("OP", ":"):
 				_fail("Esperava ':' apos 'elif' na linha %d." % elif_line, elif_line)
@@ -377,7 +389,7 @@ class _Parser:
 			elif_branches.append({"cond": elif_cond, "body": elif_suite, "line": elif_line})
 			_skip_newlines()
 
-		if _peek()["type"] == "IDENT" and _peek()["value"] == "else" and error == "":
+		if _kw(_peek()) == "else" and error == "":
 			var else_line: int = _advance()["line"]
 			if not _match("OP", ":"):
 				_fail("Esperava ':' apos 'else' na linha %d." % else_line, else_line)
@@ -394,7 +406,7 @@ class _Parser:
 		}
 
 	func _parse_while() -> Dictionary:
-		var line: int = _advance()["line"] # consume 'while'
+		var line: int = _advance()["line"] # consume 'while' / 'enquanto'
 		var cond: Dictionary = _parse_expr()
 		if not _match("OP", ":"):
 			_fail("Esperava ':' apos condicao do 'while' na linha %d." % line, line)
@@ -403,14 +415,14 @@ class _Parser:
 		return {"kind": "while", "cond": cond, "body": body, "line": line}
 
 	func _parse_for() -> Dictionary:
-		var line: int = _advance()["line"] # consume 'for'
+		var line: int = _advance()["line"] # consume 'for' / 'para'
 		var var_tok: Dictionary = _peek()
 		if var_tok["type"] != "IDENT":
 			_fail("Esperava nome de variavel apos 'for' na linha %d." % line, line)
 			return {}
 		pos += 1
-		if not _match("IDENT", "in"):
-			_fail("Esperava 'in' no loop 'for' na linha %d." % line, line)
+		if not _match_kw("in"):
+			_fail("Esperava 'in' / 'em' no loop 'for' na linha %d." % line, line)
 			return {}
 		var iter_expr: Dictionary = _parse_expr()
 		if not _match("OP", ":"):
@@ -426,7 +438,7 @@ class _Parser:
 		}
 
 	func _parse_func() -> Dictionary:
-		var line: int = _advance()["line"] # consume 'func' or 'def'
+		var line: int = _advance()["line"] # consume 'func', 'def' or 'funcao'
 		var name_tok: Dictionary = _peek()
 		if name_tok["type"] != "IDENT":
 			_fail("Esperava nome da funcao na linha %d." % line, line)
@@ -467,7 +479,8 @@ class _Parser:
 		var tok: Dictionary = _peek()
 		var line: int = tok["line"]
 		if tok["type"] == "IDENT":
-			var kw: String = tok["value"]
+			var raw_ident: String = tok["value"]
+			var kw: String = _kw(tok)
 			if kw == "pass":
 				pos += 1
 				return {"kind": "pass", "line": line}
@@ -501,7 +514,7 @@ class _Parser:
 				var rhs: Dictionary = _parse_expr()
 				return {
 					"kind": "assign",
-					"name": kw,
+					"name": raw_ident,
 					"op": next_tok["value"],
 					"expr": rhs,
 					"line": line
@@ -515,7 +528,7 @@ class _Parser:
 
 	func _parse_or() -> Dictionary:
 		var left: Dictionary = _parse_and()
-		while (_peek()["type"] == "IDENT" and _peek()["value"] == "or") or (_peek()["type"] == "OP" and _peek()["value"] == "||"):
+		while _kw(_peek()) == "or" or (_peek()["type"] == "OP" and _peek()["value"] == "||"):
 			var line: int = _advance()["line"]
 			var right: Dictionary = _parse_and()
 			left = {"kind": "binary", "op": "or", "left": left, "right": right, "line": line}
@@ -523,14 +536,14 @@ class _Parser:
 
 	func _parse_and() -> Dictionary:
 		var left: Dictionary = _parse_not()
-		while (_peek()["type"] == "IDENT" and _peek()["value"] == "and") or (_peek()["type"] == "OP" and _peek()["value"] == "&&"):
+		while _kw(_peek()) == "and" or (_peek()["type"] == "OP" and _peek()["value"] == "&&"):
 			var line: int = _advance()["line"]
 			var right: Dictionary = _parse_not()
 			left = {"kind": "binary", "op": "and", "left": left, "right": right, "line": line}
 		return left
 
 	func _parse_not() -> Dictionary:
-		if (_peek()["type"] == "IDENT" and _peek()["value"] == "not") or (_peek()["type"] == "OP" and _peek()["value"] == "!"):
+		if _kw(_peek()) == "not" or (_peek()["type"] == "OP" and _peek()["value"] == "!"):
 			var line: int = _advance()["line"]
 			return {"kind": "unary", "op": "not", "expr": _parse_not(), "line": line}
 		return _parse_comparison()
@@ -539,15 +552,16 @@ class _Parser:
 		var left: Dictionary = _parse_additive()
 		while true:
 			var tok: Dictionary = _peek()
+			var kw: String = _kw(tok)
 			if tok["type"] == "OP" and tok["value"] in ["==", "!=", "<", "<=", ">", ">="]:
 				pos += 1
 				var right: Dictionary = _parse_additive()
 				left = {"kind": "binary", "op": tok["value"], "left": left, "right": right, "line": tok["line"]}
-			elif tok["type"] == "IDENT" and tok["value"] == "in":
+			elif kw == "in":
 				pos += 1
 				var right: Dictionary = _parse_additive()
 				left = {"kind": "binary", "op": "in", "left": left, "right": right, "line": tok["line"]}
-			elif tok["type"] == "IDENT" and tok["value"] == "not" and _peek(1)["type"] == "IDENT" and _peek(1)["value"] == "in":
+			elif kw == "not" and _kw(_peek(1)) == "in":
 				pos += 2
 				var right: Dictionary = _parse_additive()
 				left = {"kind": "binary", "op": "not_in", "left": left, "right": right, "line": tok["line"]}
@@ -623,11 +637,12 @@ class _Parser:
 		if tok["type"] == "IDENT":
 			pos += 1
 			var v: String = tok["value"]
-			if v == "true" or v == "True":
+			var kw_lit: String = MiniScriptLanguage.normalize_keyword(v)
+			if kw_lit == "true" or v == "True":
 				return {"kind": "literal", "value": true, "line": line}
-			if v == "false" or v == "False":
+			if kw_lit == "false" or v == "False":
 				return {"kind": "literal", "value": false, "line": line}
-			if v == "null" or v == "None":
+			if kw_lit == "null" or v == "None":
 				return {"kind": "literal", "value": null, "line": line}
 			return {"kind": "ident", "name": v, "line": line}
 		if _match("OP", "("):
@@ -966,7 +981,16 @@ func _eval_expr(expr: Dictionary, env: Dictionary) -> Dictionary:
 			var target_val: Variant = t_res["value"]
 			var idx_val: Variant = i_res["value"]
 			if typeof(target_val) == TYPE_DICTIONARY:
-				return {"ok": true, "value": target_val.get(idx_val, null), "line": line}
+				if target_val.has(idx_val):
+					return {"ok": true, "value": target_val[idx_val], "line": line}
+				if typeof(idx_val) == TYPE_STRING:
+					var canonical_k: String = MiniScriptLanguage.normalize_block_id(String(idx_val))
+					var localized_k: String = MiniScriptLanguage.localize_block_id(canonical_k, code_language)
+					if target_val.has(localized_k):
+						return {"ok": true, "value": target_val[localized_k], "line": line}
+					if target_val.has(canonical_k):
+						return {"ok": true, "value": target_val[canonical_k], "line": line}
+				return {"ok": true, "value": null, "line": line}
 			if typeof(target_val) == TYPE_ARRAY and typeof(idx_val) == TYPE_INT:
 				var idx_int: int = int(idx_val)
 				if idx_int >= 0 and idx_int < target_val.size():
@@ -1030,15 +1054,17 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			return {"ok": true, "value": sig.value, "line": line}
 		return {"ok": true, "value": null, "line": line}
 
+	var canonical_fn: String = MiniScriptLanguage.normalize_builtin_function(func_name)
+
 	# 2. Built-in Miner Action Commands (reset infinite-loop counter because they yield)
-	var is_single_action: bool = func_name in ["jump", "mine_left", "mine_right", "mine_up", "mine_down", "place_left", "place_right", "place_up", "place_down"]
+	var is_single_action: bool = canonical_fn in ["jump", "mine_left", "mine_right", "mine_up", "mine_down", "place_left", "place_right", "place_up", "place_down"]
 	if is_single_action:
 		_metrics["action_count"] = int(_metrics.get("action_count", 0)) + 1
 		_emit_action_batch(line)
-	elif func_name in ["inspect_left", "inspect_right", "inspect_up", "inspect_down"]:
+	elif canonical_fn in ["inspect_left", "inspect_right", "inspect_up", "inspect_down"]:
 		_metrics["inspect_count"] = int(_metrics.get("inspect_count", 0)) + 1
 
-	match func_name:
+	match canonical_fn:
 		"move_left":
 			_record_command_used("move_left")
 			_ops_without_action = 0
@@ -1124,7 +1150,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"place_left":
 			_record_command_used("place_left")
 			_ops_without_action = 0
-			var btype: String = str(args[0]) if args.size() > 0 else "stone"
+			var btype: String = MiniScriptLanguage.normalize_block_id(str(args[0])) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_left(btype) if miner else false
 			_batch_lines.clear()
 			if res_b:
@@ -1135,7 +1161,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"place_right":
 			_record_command_used("place_right")
 			_ops_without_action = 0
-			var btype: String = str(args[0]) if args.size() > 0 else "stone"
+			var btype: String = MiniScriptLanguage.normalize_block_id(str(args[0])) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_right(btype) if miner else false
 			_batch_lines.clear()
 			if res_b:
@@ -1146,7 +1172,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"place_up":
 			_record_command_used("place_up")
 			_ops_without_action = 0
-			var btype: String = str(args[0]) if args.size() > 0 else "stone"
+			var btype: String = MiniScriptLanguage.normalize_block_id(str(args[0])) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_up(btype) if miner else false
 			_batch_lines.clear()
 			if res_b:
@@ -1157,7 +1183,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"place_down":
 			_record_command_used("place_down")
 			_ops_without_action = 0
-			var btype: String = str(args[0]) if args.size() > 0 else "stone"
+			var btype: String = MiniScriptLanguage.normalize_block_id(str(args[0])) if args.size() > 0 else "stone"
 			var res_b: bool = await miner.place_down(btype) if miner else false
 			_batch_lines.clear()
 			if res_b:
@@ -1168,19 +1194,23 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		# 3. Built-in Miner Sensors & State Queries
 		"inspect_left":
 			_record_command_used("inspect_left")
-			return {"ok": true, "value": miner.inspect_left() if miner else "air", "line": line}
+			var raw_block: String = miner.inspect_left() if miner else "air"
+			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
 
 		"inspect_right":
 			_record_command_used("inspect_right")
-			return {"ok": true, "value": miner.inspect_right() if miner else "air", "line": line}
+			var raw_block: String = miner.inspect_right() if miner else "air"
+			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
 
 		"inspect_up":
 			_record_command_used("inspect_up")
-			return {"ok": true, "value": miner.inspect_up() if miner else "air", "line": line}
+			var raw_block: String = miner.inspect_up() if miner else "air"
+			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
 
 		"inspect_down":
 			_record_command_used("inspect_down")
-			return {"ok": true, "value": miner.inspect_down() if miner else "air", "line": line}
+			var raw_block: String = miner.inspect_down() if miner else "air"
+			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
 
 		"get_pos":
 			_record_command_used("get_pos")
@@ -1188,7 +1218,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 
 		"get_inventory":
 			_record_command_used("get_inventory")
-			return {"ok": true, "value": miner.get_inventory_dict() if miner else {}, "line": line}
+			var raw_inv: Dictionary = miner.get_inventory_dict() if miner else {}
+			return {"ok": true, "value": MiniScriptLanguage.localize_inventory_dict(raw_inv, code_language), "line": line}
 
 		# 4. General Built-in Utilities
 		"print":

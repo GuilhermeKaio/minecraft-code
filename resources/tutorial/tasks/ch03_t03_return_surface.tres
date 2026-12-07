@@ -13,6 +13,13 @@ starter_code = "# Use get_pos().y dentro de um 'while' para subir ate Y >= 29
 "
 hints = PackedStringArray("get_pos().y retorna a altura atual (Y) do Miner.", "Enquanto get_pos().y < 29, chame place_down(\"any\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nwhile get_pos().y < 29:\n\tif inspect_up() != \"air\":\n\t\tmine_up()\n\tplace_down(\"any\")")
 highlighted_commands = PackedStringArray("get_pos().y", "place_down(\"any\")", "inspect_up()", "mine_up()")
+title_pt = "3. Retornar à Superfície"
+objective_text_pt = "Agora suba de volta até Y ≥ 29 usando 'enquanto', obter_pos().y e colocar_baixo(\"qualquer\")."
+starter_code_pt = "# Use obter_pos().y dentro de um 'enquanto' para subir até Y >= 29
+# Dica: colocar_baixo(\"qualquer\") usa qualquer bloco disponível no inventário!
+"
+hints_pt = PackedStringArray("obter_pos().y retorna a altura atual (Y) do Miner.", "Enquanto obter_pos().y < 29, chame colocar_baixo(\"qualquer\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nenquanto obter_pos().y < 29:\n\tse inspecionar_cima() != \"ar\":\n\t\tminerar_cima()\n\tcolocar_baixo(\"qualquer\")")
+highlighted_commands_pt = PackedStringArray("obter_pos().y", "colocar_baixo(\"qualquer\")", "inspecionar_cima()", "minerar_cima()")
 complete_immediately_on_goals = true
 use_revisit_spawn = true
 revisit_spawn_pos = Vector2i(56, 1)

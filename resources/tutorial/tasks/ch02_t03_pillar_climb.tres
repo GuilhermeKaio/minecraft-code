@@ -15,6 +15,15 @@ starter_code = "# Voce esta em (64, 29). O topo do muro fica em y=32 (3 blocos a
 "
 hints = PackedStringArray("Chamar place_down(\"stone\") sobre chão sólido faz o Miner pular 1 bloco e colocar pedra sob os pés.", "Repita place_down(\"stone\") 3 vezes com 'for', depois use move_right() e place_right(\"wood\").", "Exemplo de código:\nfor i in range(3):\n\tplace_down(\"stone\")\nmove_right()\nplace_right(\"wood\")")
 highlighted_commands = PackedStringArray("place_down(\"stone\")", "place_right(\"wood\")", "for i in range(3):")
+title_pt = "3. Escalar e Marcar o Topo"
+objective_text_pt = "Suba o muro usando colocar_baixo() em um loop 'para', chegue ao topo em (65, 32) e coloque madeira em (66, 32)."
+starter_code_pt = "# Você está em (64, 29). O topo do muro fica em y=32 (3 blocos acima).
+# 1) Suba 3 blocos com colocar_baixo(\"pedra\") em um 'para'
+# 2) Entre no topo com mover_direita()
+# 3) Coloque uma madeira à direita com colocar_direita(\"madeira\")
+"
+hints_pt = PackedStringArray("Chamar colocar_baixo(\"pedra\") sobre chão sólido faz o Miner pular 1 bloco e colocar pedra sob os pés.", "Repita colocar_baixo(\"pedra\") 3 vezes com 'para', depois use mover_direita() e colocar_direita(\"madeira\").", "Exemplo de código:\npara i em intervalo(3):\n\tcolocar_baixo(\"pedra\")\nmover_direita()\ncolocar_direita(\"madeira\")")
+highlighted_commands_pt = PackedStringArray("colocar_baixo(\"pedra\")", "colocar_direita(\"madeira\")", "para i em intervalo(3):")
 complete_immediately_on_goals = false
 use_revisit_spawn = true
 revisit_spawn_pos = Vector2i(64, 29)

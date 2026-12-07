@@ -13,6 +13,13 @@ starter_code = "# Escreva uma funcao que verifica e coleta minerios uteis ao red
 "
 hints = PackedStringArray("Defina uma função (ex.: func minerar_veios():) que checa inspect_left() e inspect_right() procurando \"iron\", \"gold\" ou \"diamond\".", "Se não encontrar ferro apenas descendo em uma coluna, caminhe alguns passos para o lado quando chegar fundo e cave outra coluna.", "Exemplo de código:\nfunc checar_lados():\n\tif inspect_left() in [\"iron\", \"gold\", \"diamond\"]:\n\t\tmine_left()\n\tif inspect_right() in [\"iron\", \"gold\", \"diamond\"]:\n\t\tmine_right()\n\nwhile inspect_down() != \"bedrock\":\n\tchecar_lados()\n\tmine_down()\n\tchecar_lados()\n\tif inspect_down() == \"bedrock\":\n\t\tbreak")
 highlighted_commands = PackedStringArray("func nome():", "while cond:", "if x in [...]:", "mine_down()")
+title_pt = "2. Mineração Adaptativa"
+objective_text_pt = "Escave no terreno procedural usando uma função auxiliar + 'enquanto' + 'se' para descer até Y ≤ 18 e coletar pelo menos 1 ferro."
+starter_code_pt = "# Escreva uma função que verifica e coleta minérios úteis ao redor
+# Depois use um 'enquanto' para cavar para baixo enquanto procura ferro!
+"
+hints_pt = PackedStringArray("Defina uma função (ex.: funcao minerar_veios():) que checa inspecionar_esquerda() e inspecionar_direita() procurando \"ferro\", \"ouro\" ou \"diamante\".", "Se não encontrar ferro apenas descendo em uma coluna, caminhe alguns passos para o lado quando chegar fundo e cave outra coluna.", "Exemplo de código:\nfuncao checar_lados():\n\tse inspecionar_esquerda() em [\"ferro\", \"ouro\", \"diamante\"]:\n\t\tminerar_esquerda()\n\tse inspecionar_direita() em [\"ferro\", \"ouro\", \"diamante\"]:\n\t\tminerar_direita()\n\nenquanto inspecionar_baixo() != \"bedrock\":\n\tchecar_lados()\n\tminerar_baixo()\n\tchecar_lados()\n\tse inspecionar_baixo() == \"bedrock\":\n\t\tparar")
+highlighted_commands_pt = PackedStringArray("funcao nome():", "enquanto cond:", "se x em [...]:", "minerar_baixo()")
 complete_immediately_on_goals = true
 require_max_y = true
 target_max_y = 18

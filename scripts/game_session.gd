@@ -2,6 +2,7 @@ extends Node
 ## Global session controller managing active game mode, top-level scene navigation, and video quality settings.
 
 signal graphics_settings_changed
+signal code_language_changed(language: int)
 
 enum GameMode {
 	TUTORIAL,
@@ -17,6 +18,7 @@ enum QualityPreset {
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 const GAMEPLAY_SCENE_PATH: String = "res://scenes/main.tscn"
+const USER_SETTINGS_PATH: String = "user://user_settings.cfg"
 
 const QUALITY_PRESETS: Dictionary = {
 	QualityPreset.LOW: {
@@ -43,12 +45,17 @@ const QUALITY_PRESETS: Dictionary = {
 }
 
 var current_mode: GameMode = GameMode.CREATIVE
+var code_language: int = MiniScriptLanguage.CodeLanguage.PT
 var quality_preset: int = QualityPreset.MEDIUM
 var shadows_enabled: bool = true
 var bg_layer_count: int = 24
 var render_scale_3d: float = 1.00
 var chunk_load_radius: int = 4
 var chunk_unload_radius: int = 6
+
+
+func _ready() -> void:
+	_load_user_settings()
 
 
 ## Returns true when Creative (sandbox) mode is active.
@@ -59,6 +66,36 @@ func is_creative_mode() -> bool:
 ## Returns true when Tutorial (guided levels) mode is active.
 func is_tutorial_mode() -> bool:
 	return current_mode == GameMode.TUTORIAL
+
+
+## Returns true when Portuguese is the active MiniScript code language.
+func is_portuguese_code() -> bool:
+	return code_language == MiniScriptLanguage.CodeLanguage.PT
+
+
+## Updates the active MiniScript code language, persists it, and notifies listeners.
+func set_code_language(lang: int, emit_sig: bool = true) -> void:
+	var normalized: int = MiniScriptLanguage.CodeLanguage.EN if lang == MiniScriptLanguage.CodeLanguage.EN else MiniScriptLanguage.CodeLanguage.PT
+	var changed: bool = (code_language != normalized)
+	code_language = normalized
+	_save_user_settings()
+	if emit_sig and changed:
+		code_language_changed.emit(code_language)
+
+
+func _load_user_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(USER_SETTINGS_PATH) != OK:
+		return
+	var saved_lang: int = int(cfg.get_value("editor", "code_language", MiniScriptLanguage.CodeLanguage.PT))
+	code_language = MiniScriptLanguage.CodeLanguage.EN if saved_lang == MiniScriptLanguage.CodeLanguage.EN else MiniScriptLanguage.CodeLanguage.PT
+
+
+func _save_user_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(USER_SETTINGS_PATH)
+	cfg.set_value("editor", "code_language", code_language)
+	cfg.save(USER_SETTINGS_PATH)
 
 
 ## Applies a named video quality preset (`LOW`, `MEDIUM`, `HIGH`).
@@ -120,22 +157,39 @@ func apply_viewport_settings(vp: Viewport) -> void:
 
 ## Switches to Tutorial mode and loads the gameplay scene.
 func start_tutorial() -> void:
+	var tm := _get_transition_manager()
+	if tm != null and tm.is_transitioning():
+		return
 	current_mode = GameMode.TUTORIAL
 	_change_scene(GAMEPLAY_SCENE_PATH)
 
 
 ## Switches to Creative mode and loads the gameplay scene.
 func start_creative() -> void:
+	var tm := _get_transition_manager()
+	if tm != null and tm.is_transitioning():
+		return
 	current_mode = GameMode.CREATIVE
 	_change_scene(GAMEPLAY_SCENE_PATH)
 
 
 ## Returns to the main menu scene.
 func return_to_main_menu() -> void:
+	var tm := _get_transition_manager()
+	if tm != null and tm.is_transitioning():
+		return
 	_change_scene(MAIN_MENU_SCENE_PATH)
 
 
+func _get_transition_manager() -> Node:
+	return get_node_or_null("/root/TransitionManager")
+
+
 func _change_scene(scene_path: String) -> void:
+	var tm := _get_transition_manager()
+	if tm != null:
+		tm.change_scene(scene_path)
+		return
 	var tree := get_tree()
 	if tree == null:
 		return
