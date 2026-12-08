@@ -22,12 +22,8 @@ const YELLOW_ROUND_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_
 const YELLOW_ROUND_FLAT_PRESSED_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_flat.png")
 const ICON_LOCKED: Texture2D = preload("res://assets/ui/icons/icon_locked.png")
 const ICON_UNLOCKED: Texture2D = preload("res://assets/ui/icons/icon_unlocked.png")
-const ICON_CHECK: Texture2D = preload("res://assets/ui/icons/icon_check.png")
-const ICON_PLAY: Texture2D = preload("res://assets/ui/icons/icon_play.png")
-const ICON_LOCK_CLOSED: Texture2D = preload("res://assets/ui/icons/icon_lock_closed.png")
 const ICON_CHEVRON_UP: Texture2D = preload("res://assets/ui/icons/icon_chevron_up.png")
 const ICON_CHEVRON_DOWN: Texture2D = preload("res://assets/ui/icons/icon_chevron_down.png")
-const CHAPTER_CARD_SCENE: PackedScene = preload("res://scenes/ui/tutorial_chapter_card.tscn")
 
 @export var tutorial_sequence: TutorialSequence
 
@@ -63,17 +59,7 @@ var _preset_select: OptionButton
 var _code_lang_btn: Button
 var _tutorial_panel: TutorialTaskPanel
 var _world_markers: TutorialWorldMarkers
-var _chapter_modal_overlay: Control
-var _chapter_modal_backdrop: ColorRect
-var _chapter_modal_panel: PanelContainer
-var _chapter_modal_title_icon: TextureRect
-var _chapter_modal_title: Label
-var _chapter_modal_subtitle: Label
-var _chapter_modal_progress: Label
-var _chapter_modal_reset_btn: Button
-var _chapter_modal_close_btn: Button
-var _chapter_modal_grid: GridContainer
-var _reset_confirm_armed: bool = false
+var _chapter_modal_overlay: TutorialChapterModal
 var _chapter_complete_popup: Control
 var _chapter_complete_wrapper: Control
 var _chapter_complete_seal: PanelContainer
@@ -408,9 +394,28 @@ func _ready() -> void:
 		_generate_creative_terrain(0, initial_seed)
 		_load_preset(0)
 	else:
-		var resume_loc: Dictionary = _progress_store.get_resume_location(_tutorial_sequence)
-		_start_chapter(int(resume_loc.get("chapter_idx", 0)), int(resume_loc.get("task_idx", 0)))
+		var target_loc: Dictionary = _resolve_initial_tutorial_location(session)
+		_start_chapter(int(target_loc.get("chapter_idx", 0)), int(target_loc.get("task_idx", 0)))
 	_update_miner_info()
+
+
+func _resolve_initial_tutorial_location(session: Node) -> Dictionary:
+	if session != null and session.has_method("consume_pending_tutorial_target"):
+		var pending: Dictionary = session.consume_pending_tutorial_target()
+		if not pending.is_empty() and _tutorial_sequence != null:
+			var req_ch: int = int(pending.get("chapter_idx", -1))
+			var req_task: int = int(pending.get("task_idx", 0))
+			if req_ch >= 0 and req_ch < _tutorial_sequence.get_chapter_count():
+				var ch_unlocked: bool = _progress_store.is_chapter_unlocked(_tutorial_sequence, req_ch) if _progress_store else (req_ch == 0)
+				if ch_unlocked:
+					var ch: TutorialChapter = _tutorial_sequence.get_chapter(req_ch)
+					if ch != null and ch.get_task_count() > 0:
+						var clamped_t: int = clampi(req_task, 0, ch.get_task_count() - 1)
+						var t_unlocked: bool = _progress_store.is_task_unlocked(ch, clamped_t) if _progress_store else (clamped_t == 0)
+						if t_unlocked:
+							return {"chapter_idx": req_ch, "task_idx": clamped_t}
+						return {"chapter_idx": req_ch, "task_idx": 0}
+	return _progress_store.get_resume_location(_tutorial_sequence)
 
 
 func _setup_tutorial() -> void:
@@ -748,24 +753,10 @@ func _setup_ui() -> void:
 	_function_tooltip = _ui_root.get_node_or_null("FunctionTooltip") as FunctionTooltip
 
 	# 6. Tutorial Chapter Selection Modal (instanced from res://scenes/ui/tutorial_chapter_modal.tscn)
-	_chapter_modal_overlay = _ui_root.get_node("TutorialChapterModal") as Control
-	_chapter_modal_backdrop = _chapter_modal_overlay.get_node("Backdrop") as ColorRect
-	_chapter_modal_backdrop.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_close_chapter_modal()
-	)
-	_chapter_modal_panel = _chapter_modal_overlay.get_node("CenterContainer/ModalPanel") as PanelContainer
-	_chapter_modal_title_icon = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleRow/TitleIcon") as TextureRect
-	_chapter_modal_title = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleRow/TitleLabel") as Label
-	_chapter_modal_subtitle = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/SubtitleLabel") as Label
-	_chapter_modal_progress = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ProgressLabel") as Label
-	_chapter_modal_reset_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ResetProgressButton") as Button
-	_chapter_modal_reset_btn.pressed.connect(_on_reset_progress_pressed)
-	_attach_tactile_feedback(_chapter_modal_reset_btn)
-	_chapter_modal_close_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/CloseButton") as Button
-	_chapter_modal_close_btn.pressed.connect(_close_chapter_modal)
-	_attach_tactile_feedback(_chapter_modal_close_btn)
-	_chapter_modal_grid = _chapter_modal_panel.get_node("ModalVBox/ChapterGrid") as GridContainer
+	_chapter_modal_overlay = _ui_root.get_node_or_null("TutorialChapterModal") as TutorialChapterModal
+	if _chapter_modal_overlay:
+		_chapter_modal_overlay.task_selected.connect(_on_chapter_modal_task_selected)
+		_chapter_modal_overlay.progress_reset.connect(_on_chapter_modal_progress_reset)
 
 	# 7. Chapter Complete Popup (instanced from res://scenes/ui/chapter_complete_popup.tscn)
 	_setup_chapter_complete_popup()
@@ -1063,36 +1054,33 @@ func _open_chapter_modal() -> void:
 	if _chapter_modal_overlay == null:
 		return
 	_on_code_symbol_hover_ended()
-	_reset_confirm_armed = false
-	if _chapter_modal_reset_btn:
-		_chapter_modal_reset_btn.text = "RESETAR PROGRESSO"
-	_rebuild_chapter_modal_cards()
-	_style_chapter_modal_ui()
-	_chapter_modal_overlay.visible = true
+	_chapter_modal_overlay.open_modal(
+		_tutorial_sequence,
+		_progress_store,
+		_current_chapter_idx,
+		_current_task_idx,
+		_code_language,
+		_is_dark_mode
+	)
 
 
 func _close_chapter_modal() -> void:
-	_reset_confirm_armed = false
 	if _chapter_modal_overlay:
-		_chapter_modal_overlay.visible = false
+		_chapter_modal_overlay.close_modal()
 
 
-func _on_reset_progress_pressed() -> void:
-	if not _reset_confirm_armed:
-		_reset_confirm_armed = true
-		if _chapter_modal_reset_btn:
-			_chapter_modal_reset_btn.text = "CONFIRMAR RESET?"
-			_style_button(_chapter_modal_reset_btn, false, true)
-		return
-	_reset_confirm_armed = false
-	if _progress_store:
-		_progress_store.reset_progress()
-	if _chapter_modal_reset_btn:
-		_chapter_modal_reset_btn.text = "RESETAR PROGRESSO"
-		_style_button(_chapter_modal_reset_btn, false, false)
+func _on_chapter_modal_task_selected(chapter_idx: int, task_idx: int) -> void:
+	if chapter_idx == _current_chapter_idx and _task_checkpoints.has(task_idx):
+		_restore_task_checkpoint(task_idx)
+		_activate_task(task_idx, false)
+	elif chapter_idx != _current_chapter_idx:
+		_transition_to_chapter(chapter_idx, task_idx)
+	else:
+		_start_chapter(chapter_idx, task_idx)
+
+
+func _on_chapter_modal_progress_reset() -> void:
 	_start_chapter(0, 0)
-	_rebuild_chapter_modal_cards()
-	_style_chapter_modal_ui()
 
 
 func _setup_chapter_complete_popup() -> void:
@@ -1178,141 +1166,8 @@ func _on_chapter_complete_next_pressed() -> void:
 
 
 func _style_chapter_modal_ui() -> void:
-	if _chapter_modal_overlay == null:
-		return
-	var p: Dictionary = _get_palette()
-	_chapter_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.68) if _is_dark_mode else Color(0.08, 0.10, 0.10, 0.48)
-	_chapter_modal_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 24, 28))
-	if _chapter_modal_title_icon:
-		_chapter_modal_title_icon.self_modulate = p["text_primary"]
-	_chapter_modal_title.add_theme_color_override("font_color", p["text_primary"])
-	_chapter_modal_subtitle.add_theme_color_override("font_color", p["text_secondary"])
-	_chapter_modal_progress.add_theme_color_override("font_color", p["accent"])
-	_style_button(_chapter_modal_reset_btn, false, _reset_confirm_armed)
-	_style_button(_chapter_modal_close_btn, false, false)
-	if _chapter_modal_overlay.visible:
-		_rebuild_chapter_modal_cards()
-
-
-func _rebuild_chapter_modal_cards() -> void:
-	if _chapter_modal_grid == null or _tutorial_sequence == null:
-		return
-	for child: Node in _chapter_modal_grid.get_children():
-		child.queue_free()
-
-	var p: Dictionary = _get_palette()
-	var total_tasks: int = _tutorial_sequence.get_total_task_count()
-	var total_done: int = _progress_store.get_total_completed_tasks(_tutorial_sequence) if _progress_store else 0
-
-	for i in range(_tutorial_sequence.get_chapter_count()):
-		var ch: TutorialChapter = _tutorial_sequence.get_chapter(i)
-		if ch == null:
-			continue
-		var unlocked: bool = _progress_store.is_chapter_unlocked(_tutorial_sequence, i) if _progress_store else (i == 0)
-		var ch_done: bool = _progress_store.is_chapter_completed(ch.chapter_id) if _progress_store else false
-		var done_in_ch: int = _progress_store.get_completed_task_count(ch) if _progress_store else 0
-		var is_current: bool = (i == _current_chapter_idx)
-
-		var card := CHAPTER_CARD_SCENE.instantiate() as PanelContainer
-		var card_tint: Color = Color(0.93, 0.98, 0.95, 1.0) if is_current else (Color.WHITE if unlocked else Color(0.92, 0.92, 0.93, 0.85))
-		card.add_theme_stylebox_override("panel", _make_tex_box(GREY_LINE_TEX, 16, 16, 16, false, card_tint))
-		_chapter_modal_grid.add_child(card)
-
-		var idx_lbl := card.get_node("VBoxContainer/TopRow/IndexLabel") as Label
-		idx_lbl.text = "CAPÍTULO %02d" % (i + 1)
-		idx_lbl.add_theme_color_override("font_color", p["accent"] if is_current else p["text_secondary"])
-
-		var status_icon := card.get_node("VBoxContainer/TopRow/StatusRow/StatusIcon") as TextureRect
-		var status_lbl := card.get_node("VBoxContainer/TopRow/StatusRow/StatusLabel") as Label
-		if ch_done:
-			status_lbl.text = "CONCLUÍDO"
-			status_lbl.add_theme_color_override("font_color", p["accent"])
-			status_icon.texture = ICON_CHECK
-			status_icon.self_modulate = p["accent"]
-			status_icon.visible = true
-		elif unlocked:
-			status_lbl.text = "%d / %d TAREFAS" % [done_in_ch, ch.get_task_count()]
-			status_lbl.add_theme_color_override("font_color", p["warning"])
-			status_icon.visible = false
-		else:
-			status_lbl.text = "BLOQUEADO"
-			status_lbl.add_theme_color_override("font_color", p["text_secondary"])
-			status_icon.texture = ICON_LOCK_CLOSED
-			status_icon.self_modulate = p["text_secondary"]
-			status_icon.visible = true
-
-		var title_lbl := card.get_node("VBoxContainer/TitleLabel") as Label
-		title_lbl.text = ch.title
-		title_lbl.add_theme_color_override("font_color", p["text_primary"] if unlocked else p["text_secondary"])
-
-		var summary_lbl := card.get_node("VBoxContainer/SummaryLabel") as Label
-		summary_lbl.text = ch.get_summary(_code_language)
-		summary_lbl.add_theme_color_override("font_color", p["text_secondary"])
-
-		var tasks_vbox := card.get_node("VBoxContainer/TasksListVBox") as VBoxContainer
-		for t_idx in range(ch.get_task_count()):
-			var t: TutorialTask = ch.get_task(t_idx)
-			if t == null:
-				continue
-			var t_done: bool = _progress_store.is_task_completed(t.task_id) if _progress_store else false
-			var t_unlocked: bool = unlocked and (_progress_store.is_task_unlocked(ch, t_idx) if _progress_store else (t_idx == 0))
-			var t_active: bool = is_current and (t_idx == _current_task_idx)
-
-			var task_btn := Button.new()
-			task_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			task_btn.add_theme_font_size_override("font_size", 11)
-			task_btn.text = t.get_title(_code_language)
-			task_btn.icon = ICON_CHECK if t_done else (ICON_PLAY if t_unlocked else ICON_LOCK_CLOSED)
-			task_btn.expand_icon = true
-			task_btn.add_theme_constant_override("icon_max_width", 14)
-			task_btn.add_theme_constant_override("h_separation", 7)
-			task_btn.disabled = not t_unlocked
-			_style_button(task_btn, t_active, false)
-			var cap_idx: int = i
-			var task_target_idx: int = t_idx
-			task_btn.pressed.connect(func() -> void:
-				_close_chapter_modal()
-				if cap_idx == _current_chapter_idx and _task_checkpoints.has(task_target_idx):
-					_restore_task_checkpoint(task_target_idx)
-					_activate_task(task_target_idx, false)
-				elif cap_idx != _current_chapter_idx:
-					_transition_to_chapter(cap_idx, task_target_idx)
-				else:
-					_start_chapter(cap_idx, task_target_idx)
-			)
-			tasks_vbox.add_child(task_btn)
-
-		var play_btn := card.get_node("VBoxContainer/PlayButton") as Button
-		play_btn.disabled = not unlocked
-		play_btn.icon = ICON_PLAY if unlocked else null
-		if not unlocked:
-			play_btn.text = "CONCLUA O CAPÍTULO ANTERIOR"
-		elif is_current:
-			play_btn.text = "CONTINUAR (ETAPA %d/%d)" % [_current_task_idx + 1, ch.get_task_count()]
-		elif ch_done:
-			play_btn.text = "REVISITAR CAPÍTULO"
-		else:
-			play_btn.text = "JOGAR CAPÍTULO"
-		_style_button(play_btn, unlocked and not is_current, false)
-		var ch_target_idx: int = i
-		play_btn.pressed.connect(func() -> void:
-			_close_chapter_modal()
-			if ch_target_idx == _current_chapter_idx:
-				return
-			var target_task: int = 0
-			for ti in range(ch.get_task_count()):
-				var tt: TutorialTask = ch.get_task(ti)
-				if tt != null and not (_progress_store and _progress_store.is_task_completed(tt.task_id)):
-					target_task = ti
-					break
-			_transition_to_chapter(ch_target_idx, target_task)
-		)
-		_attach_tactile_feedback(play_btn)
-
-	if _chapter_modal_progress:
-		_chapter_modal_progress.text = "%d / %d TAREFAS CONCLUÍDAS" % [total_done, total_tasks]
-	if _chapter_modal_panel:
-		_chapter_modal_panel.reset_size()
+	if _chapter_modal_overlay:
+		_chapter_modal_overlay.set_theme_mode(_is_dark_mode)
 
 
 func _apply_code_edit_styles() -> void:
@@ -1473,8 +1328,8 @@ func _on_code_language_changed(lang: int) -> void:
 					_tutorial_panel.bind_task(chapter, _current_chapter_idx, _current_task_idx, _progress_store)
 					_tutorial_panel.update_evaluation(live_eval, is_done, is_last)
 				_rebuild_tutorial_task_dropdown()
-				if _chapter_modal_overlay and _chapter_modal_overlay.visible:
-					_rebuild_chapter_modal_cards()
+				if _chapter_modal_overlay:
+					_chapter_modal_overlay.set_code_language(lang)
 		_apply_code_edit_styles()
 	elif _tutorial_panel:
 		_tutorial_panel.set_code_language(lang)

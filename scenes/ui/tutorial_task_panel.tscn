@@ -61,7 +61,6 @@ theme_override_constants/icon_max_width = 15
 theme_override_font_sizes/font_size = 13
 text = "TRILHA"
 icon = ExtResource("4_trail")
-expand_icon = true
 
 [node name="ToggleBtn" type="Button" parent="RootVBox/HeaderRow" unique_id=301000106]
 custom_minimum_size = Vector2(36, 34)
@@ -162,7 +161,6 @@ theme_override_constants/icon_max_width = 16
 theme_override_font_sizes/font_size = 14
 text = "Ver Dica (0/3)"
 icon = ExtResource("7_hint")
-expand_icon = true
 
 [node name="HintsListVBox" type="VBoxContainer" parent="RootVBox/BodyVBox/HintsSection" unique_id=301000119]
 visible = false
@@ -206,7 +204,6 @@ theme_override_constants/icon_max_width = 16
 theme_override_font_sizes/font_size = 14
 text = "Reiniciar"
 icon = ExtResource("9_reset")
-expand_icon = true
 
 [node name="RestoreCodeBtn" type="Button" parent="RootVBox/FooterRow" unique_id=301000124]
 custom_minimum_size = Vector2(0, 40)
@@ -217,7 +214,6 @@ theme_override_constants/icon_max_width = 16
 theme_override_font_sizes/font_size = 14
 text = "Código Inicial"
 icon = ExtResource("10_starter_code")
-expand_icon = true
 
 [node name="NextTaskBtn" type="Button" parent="RootVBox/FooterRow" unique_id=301000125]
 custom_minimum_size = Vector2(0, 40)
@@ -231,4 +227,3 @@ theme_override_font_sizes/font_size = 14
 text = "Próxima Tarefa"
 icon = ExtResource("11_next")
 icon_alignment = 2
-expand_icon = true

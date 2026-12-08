@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=8]
+[gd_scene format=3 load_steps=12]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
 [ext_resource type="Script" path="res://scripts/voxel_world.gd" id="2_world"]
@@ -6,6 +6,9 @@
 [ext_resource type="Theme" uid="uid://cnqgsjf6hwa2p" path="res://themes/light_theme.tres" id="4_theme"]
 [ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="5_options"]
 [ext_resource type="Resource" path="res://resources/terrain/rolling_hills.tres" id="6_terrain"]
+[ext_resource type="Shader" path="res://shaders/backdrop_blur.gdshader" id="7_blur_shader"]
+[ext_resource type="PackedScene" uid="uid://wa4cf1fi8777" path="res://scenes/ui/tutorial_chapter_modal.tscn" id="8_tutorial_modal"]
+[ext_resource type="Resource" path="res://resources/tutorial/tutorial_sequence.tres" id="9_tutorial_seq"]
 
 [sub_resource type="Environment" id="Environment_menu"]
 background_mode = 1
@@ -14,9 +17,15 @@ ambient_light_source = 2
 ambient_light_color = Color(0.721569, 0.768627, 0.815686, 1)
 ambient_light_energy = 0.78
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_backdrop_blur"]
+shader = ExtResource("7_blur_shader")
+shader_parameter/blur_lod = 1.3
+shader_parameter/blur_radius = 2.5
+
 [node name="MainMenu" type="Node3D"]
 script = ExtResource("1_menu")
 backdrop_terrain_config = ExtResource("6_terrain")
+tutorial_sequence = ExtResource("9_tutorial_seq")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_menu")
@@ -56,6 +65,7 @@ grow_vertical = 2
 theme = ExtResource("4_theme")
 
 [node name="BackdropTint" type="ColorRect" parent="UILayer/UIRoot"]
+material = SubResource("ShaderMaterial_backdrop_blur")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -132,4 +142,7 @@ theme_override_font_sizes/font_size = 17
 text = "Sair"
 
 [node name="OptionsModal" parent="UILayer/UIRoot" instance=ExtResource("5_options")]
+layout_mode = 1
+
+[node name="TutorialChapterModal" parent="UILayer/UIRoot" instance=ExtResource("8_tutorial_modal")]
 layout_mode = 1

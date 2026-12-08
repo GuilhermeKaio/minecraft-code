@@ -3,6 +3,7 @@ extends Node3D
 ## Dedicated main menu scene featuring a live Creative procedural 2.5D voxel world backdrop and mode selection.
 
 const DEFAULT_BACKDROP_TERRAIN_PATH: String = "res://resources/terrain/rolling_hills.tres"
+const TUTORIAL_SEQUENCE_PATH: String = "res://resources/tutorial/tutorial_sequence.tres"
 const BACKDROP_CAMERA_Z: float = 56.0
 const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
 const GREY_FLAT_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_flat.png")
@@ -10,6 +11,7 @@ const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle
 const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
 
 @export var backdrop_terrain_config: TerrainConfig
+@export var tutorial_sequence: TutorialSequence
 @export var randomize_backdrop_seed: bool = true
 
 @onready var _menu_camera: Camera3D = $MenuCamera
@@ -23,6 +25,10 @@ const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangl
 @onready var _options_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow/OptionsButton
 @onready var _quit_btn: Button = $UILayer/UIRoot/CenterContainer/MenuVBox/ButtonsVBox/UtilityRow/QuitButton
 @onready var _options_modal: OptionsModal = $UILayer/UIRoot/OptionsModal
+@onready var _tutorial_modal: TutorialChapterModal = $UILayer/UIRoot/TutorialChapterModal
+
+var _tutorial_sequence: TutorialSequence
+var _progress_store: TutorialProgressStore
 
 
 func _ready() -> void:
@@ -30,8 +36,10 @@ func _ready() -> void:
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
 		session.graphics_settings_changed.connect(_on_graphics_settings_changed)
+		session.code_language_changed.connect(_on_code_language_changed)
 
 	_apply_graphics_settings(false)
+	_setup_tutorial_catalog()
 	_setup_creative_backdrop()
 	_apply_styles()
 	_connect_signals()
@@ -87,19 +95,53 @@ func _connect_signals() -> void:
 		_options_modal.closed.connect(func() -> void:
 			_options_btn.grab_focus()
 		)
+	if _tutorial_modal:
+		_tutorial_modal.task_selected.connect(_on_tutorial_task_selected)
+		_tutorial_modal.closed.connect(func() -> void:
+			_tutorial_btn.grab_focus()
+		)
+
+
+func _setup_tutorial_catalog() -> void:
+	_progress_store = TutorialProgressStore.new()
+	if tutorial_sequence != null:
+		_tutorial_sequence = tutorial_sequence
+	elif ResourceLoader.exists(TUTORIAL_SEQUENCE_PATH):
+		_tutorial_sequence = load(TUTORIAL_SEQUENCE_PATH) as TutorialSequence
+	if _tutorial_sequence == null:
+		_tutorial_sequence = TutorialSequence.new()
 
 
 func _on_tutorial_pressed() -> void:
 	var tm := get_node_or_null("/root/TransitionManager")
 	if tm != null and tm.is_transitioning():
 		return
+	if _tutorial_modal != null:
+		if _progress_store != null:
+			_progress_store.load_progress()
+		var session := get_node_or_null("/root/GameSession")
+		var code_lang: int = int(session.code_language) if session != null else MiniScriptLanguage.CodeLanguage.PT
+		_tutorial_modal.open_modal(_tutorial_sequence, _progress_store, -1, -1, code_lang, false)
+		return
+	_on_tutorial_task_selected(-1, -1)
+
+
+func _on_tutorial_task_selected(chapter_idx: int, task_idx: int) -> void:
+	var tm := get_node_or_null("/root/TransitionManager")
+	if tm != null and tm.is_transitioning():
+		return
 	var session := get_node_or_null("/root/GameSession")
 	if session != null:
-		session.start_tutorial()
+		session.start_tutorial(chapter_idx, task_idx)
 	elif tm != null:
 		tm.change_scene("res://scenes/main.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _on_code_language_changed(lang: int) -> void:
+	if _tutorial_modal != null:
+		_tutorial_modal.set_code_language(lang)
 
 
 func _on_creative_pressed() -> void:

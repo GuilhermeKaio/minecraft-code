@@ -57,6 +57,8 @@ var render_scale_3d: float = 1.00
 var chunk_load_radius: int = 4
 var chunk_unload_radius: int = 6
 var user_settings_path: String = USER_SETTINGS_PATH
+var pending_tutorial_chapter_idx: int = -1
+var pending_tutorial_task_idx: int = -1
 
 
 func _ready() -> void:
@@ -188,13 +190,28 @@ func apply_viewport_settings(vp: Viewport) -> void:
 		vp.scaling_3d_scale = render_scale_3d
 
 
-## Switches to Tutorial mode and loads the gameplay scene.
-func start_tutorial() -> void:
+## Switches to Tutorial mode (optionally targeting a specific chapter/task) and loads the gameplay scene.
+func start_tutorial(chapter_idx: int = -1, task_idx: int = -1) -> void:
 	var tm := _get_transition_manager()
 	if tm != null and tm.is_transitioning():
 		return
 	current_mode = GameMode.TUTORIAL
+	pending_tutorial_chapter_idx = chapter_idx
+	pending_tutorial_task_idx = task_idx
 	_change_scene(GAMEPLAY_SCENE_PATH)
+
+
+## Returns and clears any pending Tutorial chapter/task target selected from the Main Menu.
+func consume_pending_tutorial_target() -> Dictionary:
+	if pending_tutorial_chapter_idx < 0:
+		return {}
+	var target: Dictionary = {
+		"chapter_idx": pending_tutorial_chapter_idx,
+		"task_idx": maxi(0, pending_tutorial_task_idx),
+	}
+	pending_tutorial_chapter_idx = -1
+	pending_tutorial_task_idx = -1
+	return target
 
 
 ## Switches to Creative mode and loads the gameplay scene.
@@ -202,6 +219,8 @@ func start_creative() -> void:
 	var tm := _get_transition_manager()
 	if tm != null and tm.is_transitioning():
 		return
+	pending_tutorial_chapter_idx = -1
+	pending_tutorial_task_idx = -1
 	current_mode = GameMode.CREATIVE
 	_change_scene(GAMEPLAY_SCENE_PATH)
 
@@ -211,6 +230,8 @@ func return_to_main_menu() -> void:
 	var tm := _get_transition_manager()
 	if tm != null and tm.is_transitioning():
 		return
+	pending_tutorial_chapter_idx = -1
+	pending_tutorial_task_idx = -1
 	_change_scene(MAIN_MENU_SCENE_PATH)
 
 

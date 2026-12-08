@@ -15,7 +15,9 @@
 ## Shell & Command Reliability
 
 ## Domain Behavior Guardrails
-1. **[2026-11-11] `Tween.kill()` in Godot 4 does not emit `Tween.finished`**
+1. **[2026-12-08] Godot 4 `Button.expand_icon = true` collapses icons to 0px on shrink-to-fit text buttons**
+   Do instead: Leave `expand_icon = false` and set `theme_override_constants/icon_max_width` on text+icon Buttons so `get_minimum_size()` reserves icon width; reserve `expand_icon = true` for icon-only Buttons with explicit `custom_minimum_size`.
+2. **[2026-11-11] `Tween.kill()` in Godot 4 does not emit `Tween.finished`**
    Do instead: Emit `_active_tween.finished.emit()` before `_active_tween.kill()` (and track a session ID on async UI actions) so coroutines awaiting `_active_tween.finished` never hang on Reset/Stop.
 2. **[2026-11-11] `BoxMesh` in Godot 4 uses a 3x2 UV atlas across all 6 faces, not 0..1 per face**
    Do instead: Compute per-face edge borders in spatial shaders using local `VERTEX` and `NORMAL` (`0.5 - max(abs(face_uv.x), abs(face_uv.y))`) with `fwidth` anti-aliasing instead of `UV`.

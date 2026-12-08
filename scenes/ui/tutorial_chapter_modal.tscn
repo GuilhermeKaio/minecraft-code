@@ -3,6 +3,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/icons/icon_trail.png" id="1_trail"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/icon_reset_progress.png" id="2_reset_progress"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/icon_close.png" id="3_close"]
+[ext_resource type="Script" path="res://scripts/tutorial_chapter_modal.gd" id="4_script"]
 
 [node name="TutorialChapterModal" type="Control" unique_id=302000101]
 visible = false
@@ -12,6 +13,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("4_script")
 
 [node name="Backdrop" type="ColorRect" parent="." unique_id=302000102]
 layout_mode = 1
