@@ -3,6 +3,7 @@ extends Node3D
 
 signal world_changed
 signal block_broken(pos: Vector2i, block_type: String)
+signal fluid_reaction(pos: Vector2i, result_block: String)
 signal origin_shifted(delta_x: int, new_origin_offset_x: int)
 signal chunks_changed(telemetry: Dictionary)
 
@@ -12,22 +13,30 @@ const BASE_SURFACE_Y: int = 28
 const SPAWN_POS: Vector2i = Vector2i(int(WORLD_WIDTH * 0.5), BASE_SURFACE_Y + 1)
 
 const BLOCK_CRACK_OVERLAY_SCENE: PackedScene = preload("res://scenes/effects/block_crack_overlay.tscn")
+const VOXEL_TREE_SCENE: PackedScene = preload("res://scenes/world/voxel_tree.tscn")
+const TREE_FELL_LAYER_INTERVAL_1X: float = 0.085
 const DEFAULT_TERRAIN_CONFIG_PATH: String = "res://resources/terrain/rolling_hills.tres"
 const DEFAULT_CHUNK_STREAM_CONFIG_PATH: String = "res://resources/world/default_chunk_stream.tres"
 const DEFAULT_BG_LAYER_COUNT: int = 24
 const MAX_BG_LAYER_COUNT: int = 256
 const STATIC_SANDBOX_BG_LAYERS: int = 3
-const BREAK_PARTICLE_POOL_SIZE: int = 4
+const BREAK_PARTICLE_POOL_SIZE: int = 16
 const CHIP_PARTICLE_POOL_SIZE: int = 4
+const STEAM_PARTICLE_POOL_SIZE: int = 12
 const DEFAULT_BLOCK_RESOURCE_PATHS: Array[String] = [
 	"res://resources/blocks/bedrock.tres",
 	"res://resources/blocks/dirt.tres",
 	"res://resources/blocks/grass.tres",
 	"res://resources/blocks/wood.tres",
+	"res://resources/blocks/leaves.tres",
 	"res://resources/blocks/stone.tres",
+	"res://resources/blocks/cobblestone.tres",
+	"res://resources/blocks/obsidian.tres",
 	"res://resources/blocks/iron.tres",
 	"res://resources/blocks/gold.tres",
 	"res://resources/blocks/diamond.tres",
+	"res://resources/blocks/water.tres",
+	"res://resources/blocks/lava.tres",
 ]
 
 @export_range(1, 256) var bg_layer_count: int = DEFAULT_BG_LAYER_COUNT
@@ -39,16 +48,22 @@ const DEFAULT_BLOCK_RESOURCE_PATHS: Array[String] = [
 const BLOCK_COLORS: Dictionary = {
 	"bedrock": Color(0.14, 0.16, 0.20),
 	"stone": Color(0.48, 0.52, 0.58),
+	"cobblestone": Color(0.40, 0.42, 0.46),
+	"obsidian": Color(0.14, 0.09, 0.24),
 	"dirt": Color(0.55, 0.36, 0.24),
 	"grass": Color(0.32, 0.68, 0.34),
 	"wood": Color(0.68, 0.45, 0.26),
+	"leaves": Color(0.18, 0.50, 0.22),
 	"iron": Color(0.84, 0.78, 0.72),
 	"gold": Color(0.98, 0.82, 0.22),
 	"diamond": Color(0.18, 0.82, 0.92),
+	"water": Color(0.14, 0.52, 0.92, 0.78),
+	"lava": Color(0.98, 0.34, 0.05, 0.94),
 }
 
 # Interactive plane (Z = 0) and background wall planes (Z = -1, -2, ...)
 var _fg_blocks: Dictionary = {}       # Vector2i -> String
+var _fluid_states: Dictionary = {}    # Vector2i -> int (finite world)
 var _bg_blocks: Dictionary = {}       # Vector3i -> String
 var _fg_multimeshes: Dictionary = {}  # String -> MultiMeshInstance3D
 var _bg_multimeshes: Dictionary = {}  # String ("layer:type") -> MultiMeshInstance3D
@@ -57,6 +72,15 @@ var _fg_tween_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D (on-demand fo
 var _crack_overlays: Dictionary = {}  # Vector2i -> BlockCrackOverlay
 var _block_defs: Dictionary = {}      # String -> BlockDefinition
 var _batch_building: bool = false
+var _static_fluid_mesh_inst: MeshInstance3D
+var _fluid_sim: FluidSimulator
+var fluid_simulation_enabled: bool = true
+var fluid_speed_multiplier: float = 1.0
+var _fluid_batch_updating: bool = false
+var _dirty_solid_chunks: Dictionary = {}
+var _dirty_fluid_chunks: Dictionary = {}
+var _dirty_static_fluid: bool = false
+var _fluid_batch_mutated: bool = false
 
 var current_seed: int = 1337
 var active_terrain_config: TerrainConfig = null
@@ -81,6 +105,7 @@ var _completed_chunk_xs: Array[int] = []
 var _staged_ready_chunks: Array[Dictionary] = []
 var _queue_mutex: Mutex = Mutex.new()
 var _chunk_deltas: Dictionary = {}         # int chunk_x -> Dictionary { Vector2i: String }
+var _chunk_fluid_deltas: Dictionary = {}   # int chunk_x -> Dictionary { Vector2i: int }
 var _collected_item_keys: Dictionary = {}  # String item_key -> true
 var _custom_level_blocks: Dictionary = {}  # int chunk_x -> Dictionary { Vector2i: String }
 var _generation_id: int = 0
@@ -95,26 +120,45 @@ var _particle_mesh: BoxMesh
 var _particle_mat: StandardMaterial3D
 var _block_shader: Shader
 var _chunk_shader: Shader
+var _water_shader: Shader
+var _lava_shader: Shader
 var _fg_chunk_material: ShaderMaterial
 var _bg_chunk_material: ShaderMaterial
+var _water_material: ShaderMaterial
+var _lava_material: ShaderMaterial
 var _block_palette: Dictionary = {}
 var _fg_materials: Dictionary = {}
 var _bg_materials: Dictionary = {}
 
 var _fg_container: Node3D
 var _bg_container: Node3D
+var _trees_container: Node3D
 var _effects_container: Node3D
+var _active_trees: Dictionary = {}          # String tree_id -> VoxelTree
+var _trunk_pos_to_tree_id: Dictionary = {}  # Vector2i -> String tree_id
+var _leaf_pos_to_tree_id: Dictionary = {}   # Vector2i -> String tree_id
+var _felled_tree_ids: Dictionary = {}       # String tree_id -> true
+var _static_tree_roots: Array[Vector2i] = []
+var _tree_felling_token: int = 0
 var _break_particle_pool: Array[CPUParticles3D] = []
 var _chip_particle_pool: Array[CPUParticles3D] = []
+var _steam_particle_pool: Array[CPUParticles3D] = []
 var _break_pool_index: int = 0
 var _chip_pool_index: int = 0
+var _steam_pool_index: int = 0
 
 
 func _ready() -> void:
 	_setup_resources()
+	_fluid_sim = FluidSimulator.new(self)
 	_fg_container = Node3D.new()
 	_fg_container.name = "ForegroundLayer"
 	add_child(_fg_container)
+
+	_static_fluid_mesh_inst = MeshInstance3D.new()
+	_static_fluid_mesh_inst.name = "StaticFluidMesh"
+	_static_fluid_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fg_container.add_child(_static_fluid_mesh_inst)
 
 	_bg_container = Node3D.new()
 	_bg_container.name = "BackgroundLayer"
@@ -123,6 +167,10 @@ func _ready() -> void:
 	_chunks_container = Node3D.new()
 	_chunks_container.name = "ChunksLayer"
 	add_child(_chunks_container)
+
+	_trees_container = Node3D.new()
+	_trees_container.name = "TreesLayer"
+	add_child(_trees_container)
 
 	_effects_container = Node3D.new()
 	_effects_container.name = "EffectsLayer"
@@ -137,9 +185,12 @@ func _exit_tree() -> void:
 	_wait_and_clear_pending_tasks()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if is_infinite_world:
 		pump_async_chunks()
+	if fluid_simulation_enabled and _fluid_sim != null:
+		if not is_inside_tree() or not get_tree().paused:
+			_fluid_sim.process(delta, fluid_speed_multiplier)
 
 
 func _init_particle_pools() -> void:
@@ -185,6 +236,28 @@ func _init_particle_pools() -> void:
 		particles.scale_amount_max = 0.60
 		_effects_container.add_child(particles)
 		_chip_particle_pool.append(particles)
+
+	for i: int in range(STEAM_PARTICLE_POOL_SIZE):
+		var steam := CPUParticles3D.new()
+		steam.name = "SteamParticles_%d" % i
+		steam.mesh = _particle_mesh
+		steam.material_override = _particle_mat
+		steam.one_shot = true
+		steam.emitting = false
+		steam.explosiveness = 0.72
+		steam.amount = 14
+		steam.lifetime = 0.65
+		steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		steam.emission_box_extents = Vector3(0.32, 0.16, 0.32)
+		steam.direction = Vector3(0.0, 1.0, 0.20)
+		steam.spread = 52.0
+		steam.initial_velocity_min = 0.8
+		steam.initial_velocity_max = 1.8
+		steam.gravity = Vector3(0.0, 2.6, 0.0)
+		steam.scale_amount_min = 0.55
+		steam.scale_amount_max = 1.25
+		_effects_container.add_child(steam)
+		_steam_particle_pool.append(steam)
 
 
 func _setup_resources() -> void:
@@ -367,6 +440,20 @@ void fragment() {
 	_load_block_definitions()
 	_block_palette.clear()
 
+	_water_shader = load("res://shaders/fluid_water.gdshader") as Shader
+	_lava_shader = load("res://shaders/fluid_lava.gdshader") as Shader
+
+	_water_material = ShaderMaterial.new()
+	if _water_shader != null:
+		_water_material.shader = _water_shader
+
+	_lava_material = ShaderMaterial.new()
+	if _lava_shader != null:
+		_lava_material.shader = _lava_shader
+	var lava_def: BlockDefinition = get_block_definition("lava")
+	if lava_def != null:
+		_lava_material.set_shader_parameter("emission_energy", lava_def.emission_energy)
+
 	for block_id: String in _block_defs.keys():
 		var def: BlockDefinition = _block_defs[block_id]
 		var col: Color = def.color
@@ -374,7 +461,12 @@ void fragment() {
 		_block_palette[block_id] = {
 			"color": col.srgb_to_linear(),
 			"top_highlight": def.top_highlight,
+			"is_fluid": def.is_fluid,
 		}
+
+		if def.is_fluid:
+			_fg_materials[block_id] = _water_material if block_id == "water" else _lava_material
+			continue
 
 		var fg_mat := ShaderMaterial.new()
 		fg_mat.shader = _block_shader
@@ -424,9 +516,37 @@ func _load_block_definitions() -> void:
 			fallback.id = block_id
 			fallback.display_name = block_id.capitalize()
 			fallback.color = BLOCK_COLORS[block_id]
-			fallback.top_highlight = 0.12 if block_id == "grass" else 0.04
-			fallback.mineable = block_id != "bedrock"
-			fallback.break_duration = 0.0 if block_id == "bedrock" else 1.0
+			if block_id == "grass":
+				fallback.top_highlight = 0.12
+			elif block_id == "leaves":
+				fallback.top_highlight = 0.08
+			else:
+				fallback.top_highlight = 0.04
+			fallback.mineable = (block_id != "bedrock" and block_id != "water" and block_id != "lava")
+			fallback.is_solid = (block_id != "water" and block_id != "lava")
+			fallback.is_hazardous = (block_id == "lava")
+			fallback.is_fluid = (block_id == "water" or block_id == "lava")
+			if block_id == "water":
+				fallback.fluid_max_spread = 7
+				fallback.fluid_flow_interval = 0.25
+				fallback.fluid_drag = 0.68
+				fallback.top_highlight = 0.14
+			elif block_id == "lava":
+				fallback.fluid_max_spread = 3
+				fallback.fluid_flow_interval = 0.75
+				fallback.fluid_drag = 0.50
+				fallback.emission_energy = 1.25
+				fallback.top_highlight = 0.10
+			if block_id == "bedrock" or fallback.is_fluid:
+				fallback.break_duration = 0.0
+			elif block_id == "leaves":
+				fallback.break_duration = 0.35
+			elif block_id == "cobblestone":
+				fallback.break_duration = 1.4
+			elif block_id == "obsidian":
+				fallback.break_duration = 3.2
+			else:
+				fallback.break_duration = 1.0
 			_block_defs[block_id] = fallback
 
 
@@ -486,11 +606,14 @@ func apply_cave_shading_from_config(cave_cfg: CaveConfig = null) -> void:
 			_apply_shading_to_bg_material(mat_val as ShaderMaterial, resolved_cave)
 
 
-## Toggles shadow casting on foreground world geometry in real time.
+## Toggles shadow casting on foreground world geometry and 3D tree canopies in real time.
 func set_shadows_enabled(enabled: bool) -> void:
 	shadows_enabled = enabled
 	for chunk: VoxelChunk in _loaded_chunks.values():
 		chunk.set_shadows_enabled(enabled)
+	for tree: VoxelTree in _active_trees.values():
+		if is_instance_valid(tree):
+			tree.set_shadows_enabled(enabled)
 	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mm_inst: MultiMeshInstance3D in _fg_multimeshes.values():
 		if is_instance_valid(mm_inst):
@@ -528,6 +651,7 @@ func reset_world() -> void:
 		return
 	is_infinite_world = false
 	origin_offset_x = 0
+	_felled_tree_ids.clear()
 	_clear_all_blocks()
 	_surface_heights.clear()
 	_spawn_pos = SPAWN_POS
@@ -535,6 +659,10 @@ func reset_world() -> void:
 	_build_static_sandbox()
 	_batch_building = false
 	_rebuild_all_multimeshes()
+	_rebuild_static_fluid_mesh()
+	_spawn_static_trees()
+	if _fluid_sim != null:
+		_fluid_sim.enqueue_unsettled_in_cells(_fg_blocks)
 	world_changed.emit()
 
 
@@ -559,8 +687,10 @@ func generate_procedural_world(config: TerrainConfig = null, seed_value: int = -
 		resolved_seed = resolved_config.default_seed
 
 	_active_bg_layer_count = clampi(bg_layer_count, 1, MAX_BG_LAYER_COUNT)
+	_felled_tree_ids.clear()
 	_clear_all_blocks()
 	_chunk_deltas.clear()
+	_chunk_fluid_deltas.clear()
 	_collected_item_keys.clear()
 	_custom_level_blocks.clear()
 
@@ -580,7 +710,9 @@ func generate_procedural_world(config: TerrainConfig = null, seed_value: int = -
 		scfg,
 		_collected_item_keys,
 		_generation_id,
-		_block_palette
+		_block_palette,
+		spawn_x,
+		_felled_tree_ids
 	)
 
 	var center_chunk: int = scfg.world_x_to_chunk_x(spawn_x)
@@ -635,14 +767,19 @@ func regenerate_ores_only() -> Dictionary:
 			get_chunk_stream_config(),
 			_collected_item_keys,
 			_generation_id,
-			_block_palette
+			_block_palette,
+			_spawn_pos.x,
+			_felled_tree_ids
 		)
 		for cx: int in _loaded_chunks.keys():
 			var chunk: VoxelChunk = _loaded_chunks[cx]
 			var data: Dictionary = TerrainGenerator.generate_chunk(_stream_context, cx)
 			var custom_map: Dictionary = _custom_level_blocks.get(cx, {})
 			var delta_map: Dictionary = _chunk_deltas.get(cx, {})
-			chunk.apply_regenerated_fg_data(data, Callable(self, "_is_valid_block_type"), delta_map, custom_map)
+			var fluid_delta_map: Dictionary = _chunk_fluid_deltas.get(cx, {})
+			chunk.apply_regenerated_fg_data(data, Callable(self, "_is_valid_block_type"), delta_map, custom_map, fluid_delta_map)
+			if _fluid_sim != null:
+				_fluid_sim.enqueue_unsettled_in_cells(chunk.fg_blocks)
 		_recompute_infinite_stats()
 		world_changed.emit()
 		chunks_changed.emit(get_chunk_telemetry())
@@ -708,7 +845,7 @@ func get_surface_y(x: int) -> int:
 	if x >= 0 and x < _surface_heights.size() and not _surface_heights.is_empty():
 		return _surface_heights[x]
 	for y: int in range(WORLD_HEIGHT - 1, -1, -1):
-		if get_block(Vector2i(x, y)) != "air":
+		if is_solid(Vector2i(x, y)):
 			return y
 	return 0
 
@@ -850,6 +987,7 @@ func load_chapter(chapter: TutorialChapter) -> void:
 	origin_offset_x = 0
 	_surface_heights.clear()
 	_spawn_pos = chapter.spawn_pos
+	_felled_tree_ids.clear()
 	_clear_all_blocks()
 	_batch_building = true
 	if chapter.use_default_sandbox:
@@ -865,6 +1003,10 @@ func load_chapter(chapter: TutorialChapter) -> void:
 			set_block(pos_key as Vector2i, str(chapter.custom_blocks[pos_key]), false)
 	_batch_building = false
 	_rebuild_all_multimeshes()
+	_rebuild_static_fluid_mesh()
+	_spawn_static_trees()
+	if _fluid_sim != null:
+		_fluid_sim.enqueue_unsettled_in_cells(_fg_blocks)
 	world_changed.emit()
 
 
@@ -877,13 +1019,18 @@ func capture_snapshot() -> Dictionary:
 			"terrain_config": active_terrain_config,
 			"spawn_pos": _spawn_pos,
 			"chunk_deltas": _chunk_deltas.duplicate(true),
+			"chunk_fluid_deltas": _chunk_fluid_deltas.duplicate(true),
 			"collected_item_keys": _collected_item_keys.duplicate(true),
 			"custom_level_blocks": _custom_level_blocks.duplicate(true),
+			"felled_tree_ids": _felled_tree_ids.duplicate(true),
 		}
 	return {
 		"is_infinite": false,
 		"spawn_pos": _spawn_pos,
 		"fg_blocks": _fg_blocks.duplicate(true),
+		"fluid_states": _fluid_states.duplicate(true),
+		"felled_tree_ids": _felled_tree_ids.duplicate(true),
+		"static_tree_roots": _static_tree_roots.duplicate(),
 	}
 
 
@@ -898,8 +1045,10 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 		_active_bg_layer_count = clampi(bg_layer_count, 1, MAX_BG_LAYER_COUNT)
 		_clear_all_blocks()
 		_chunk_deltas = (snapshot.get("chunk_deltas", {}) as Dictionary).duplicate(true)
+		_chunk_fluid_deltas = (snapshot.get("chunk_fluid_deltas", {}) as Dictionary).duplicate(true)
 		_collected_item_keys = (snapshot.get("collected_item_keys", {}) as Dictionary).duplicate(true)
 		_custom_level_blocks = (snapshot.get("custom_level_blocks", {}) as Dictionary).duplicate(true)
+		_felled_tree_ids = (snapshot.get("felled_tree_ids", {}) as Dictionary).duplicate(true)
 
 		active_terrain_config = resolved_config
 		current_seed = resolved_seed
@@ -917,7 +1066,9 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 			scfg,
 			_collected_item_keys,
 			_generation_id,
-			_block_palette
+			_block_palette,
+			saved_spawn.x,
+			_felled_tree_ids
 		)
 
 		var center_chunk: int = scfg.world_x_to_chunk_x(saved_spawn.x)
@@ -934,10 +1085,24 @@ func restore_snapshot(snapshot: Dictionary) -> void:
 		chunks_changed.emit(get_chunk_telemetry())
 		return
 
+	_tree_felling_token += 1
 	_clear_fg_multimeshes()
+	_clear_static_tree_nodes()
+	if _fluid_sim != null:
+		_fluid_sim.reset()
 	_fg_blocks = (snapshot.get("fg_blocks", {}) as Dictionary).duplicate(true)
+	_fluid_states = (snapshot.get("fluid_states", {}) as Dictionary).duplicate(true)
 	_spawn_pos = snapshot.get("spawn_pos", SPAWN_POS) as Vector2i
+	_felled_tree_ids = (snapshot.get("felled_tree_ids", {}) as Dictionary).duplicate(true)
+	_static_tree_roots.clear()
+	for r_var: Variant in (snapshot.get("static_tree_roots", []) as Array):
+		if r_var is Vector2i:
+			_static_tree_roots.append(r_var as Vector2i)
 	_rebuild_fg_multimeshes()
+	_rebuild_static_fluid_mesh()
+	_spawn_static_trees()
+	if _fluid_sim != null:
+		_fluid_sim.enqueue_unsettled_in_cells(_fg_blocks)
 	world_changed.emit()
 
 
@@ -954,6 +1119,8 @@ func _clear_fg_multimeshes() -> void:
 	_fg_instance_map.clear()
 	_fg_tween_nodes.clear()
 	_crack_overlays.clear()
+	if _static_fluid_mesh_inst != null and is_instance_valid(_static_fluid_mesh_inst):
+		_static_fluid_mesh_inst.mesh = null
 
 
 func _wait_and_clear_pending_tasks() -> void:
@@ -970,17 +1137,31 @@ func _wait_and_clear_pending_tasks() -> void:
 
 
 func _clear_infinite_chunks() -> void:
+	_tree_felling_token += 1
 	_wait_and_clear_pending_tasks()
 	for chunk: VoxelChunk in _loaded_chunks.values():
 		if is_instance_valid(chunk):
+			_unregister_chunk_trees(chunk)
 			chunk.queue_free()
 	_loaded_chunks.clear()
 	_stream_context.clear()
 
 
+func _clear_static_tree_nodes() -> void:
+	_active_trees.clear()
+	_trunk_pos_to_tree_id.clear()
+	_leaf_pos_to_tree_id.clear()
+	if _trees_container != null and is_instance_valid(_trees_container):
+		for child: Node in _trees_container.get_children():
+			child.queue_free()
+
+
 func _clear_all_blocks() -> void:
+	_tree_felling_token += 1
 	_clear_infinite_chunks()
 	_clear_fg_multimeshes()
+	_clear_static_tree_nodes()
+	_static_tree_roots.clear()
 	for mm_inst: MultiMeshInstance3D in _bg_multimeshes.values():
 		mm_inst.queue_free()
 	for p: CPUParticles3D in _break_particle_pool:
@@ -989,9 +1170,19 @@ func _clear_all_blocks() -> void:
 	for p: CPUParticles3D in _chip_particle_pool:
 		if is_instance_valid(p):
 			p.emitting = false
+	for p: CPUParticles3D in _steam_particle_pool:
+		if is_instance_valid(p):
+			p.emitting = false
 	_bg_multimeshes.clear()
 	_fg_blocks.clear()
+	_fluid_states.clear()
 	_bg_blocks.clear()
+	if _fluid_sim != null:
+		_fluid_sim.reset()
+	_dirty_solid_chunks.clear()
+	_dirty_fluid_chunks.clear()
+	_dirty_static_fluid = false
+	_fluid_batch_updating = false
 	_item_keys.clear()
 	_cave_cells.clear()
 	last_ore_counts.clear()
@@ -1120,13 +1311,21 @@ func _build_static_sandbox() -> void:
 	set_block(Vector2i(sx + 23, sy - 4), "diamond", false)
 	set_block(Vector2i(sx + 24, sy - 3), "gold", false)
 
-	# 6. Extended 4x world features on BOTH left and right sides of the map
+	# 6. Extended 4x world features on BOTH left and right sides of the map (3D Oak trees)
+	var oak_tmpl: Dictionary = VoxelTree.get_oak_template()
 	for tx in [10, 22, 36, 48, 84, 96, 105]:
-		for ty in range(1, WORLD_HEIGHT - 4):
+		for ty in range(1, WORLD_HEIGHT - VoxelTree.TREE_CLEAR_HEIGHT - 1):
 			if get_block(Vector2i(tx, ty)) == "grass":
-				set_block(Vector2i(tx, ty + 1), "wood", false)
-				set_block(Vector2i(tx, ty + 2), "wood", false)
-				set_block(Vector2i(tx, ty + 3), "wood", false)
+				var root_pos := Vector2i(tx, ty)
+				var trunk_offsets: Array[Vector2i] = oak_tmpl["trunk_offsets"]
+				for t_off: Vector2i in trunk_offsets:
+					set_block(root_pos + t_off, "wood", false)
+				var leaf_offsets: Array[Vector2i] = oak_tmpl["fg_leaf_offsets"]
+				for l_off: Vector2i in leaf_offsets:
+					var lpos: Vector2i = root_pos + l_off
+					if not _fg_blocks.has(lpos):
+						set_block(lpos, "leaves", false)
+				_static_tree_roots.append(root_pos)
 				break
 
 	# Deep underground caverns and ore veins distributed across the 112x64 map
@@ -1185,7 +1384,9 @@ func _is_fg_solid_loaded(pos: Vector2i) -> bool:
 	var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
 	if chunk == null:
 		return false
-	return chunk.fg_blocks.has(pos) and not chunk._hidden_fg_cells.has(pos)
+	if not chunk.fg_blocks.has(pos) or chunk._hidden_fg_cells.has(pos):
+		return false
+	return is_block_type_solid(String(chunk.fg_blocks[pos]))
 
 
 func _commit_chunk_data(data: Dictionary) -> VoxelChunk:
@@ -1194,6 +1395,10 @@ func _commit_chunk_data(data: Dictionary) -> VoxelChunk:
 	var cx: int = int(data["chunk_x"])
 	if _loaded_chunks.has(cx):
 		return _loaded_chunks[cx]
+	var water_def: BlockDefinition = get_block_definition("water")
+	var lava_def: BlockDefinition = get_block_definition("lava")
+	var w_spread: int = water_def.fluid_max_spread if water_def != null else 7
+	var l_spread: int = lava_def.fluid_max_spread if lava_def != null else 3
 	var chunk := VoxelChunk.new()
 	chunk.setup_from_data(
 		data,
@@ -1206,10 +1411,19 @@ func _commit_chunk_data(data: Dictionary) -> VoxelChunk:
 		shadows_enabled,
 		Callable(self, "_is_fg_solid_loaded"),
 		_chunk_deltas.get(cx, {}),
-		_custom_level_blocks.get(cx, {})
+		_custom_level_blocks.get(cx, {}),
+		_water_material,
+		_lava_material,
+		w_spread,
+		l_spread,
+		Callable(self, "_get_fluid_neighbor_info"),
+		_chunk_fluid_deltas.get(cx, {})
 	)
 	_chunks_container.add_child(chunk)
 	_loaded_chunks[cx] = chunk
+	_spawn_chunk_trees(chunk)
+	if _fluid_sim != null:
+		_fluid_sim.enqueue_unsettled_in_cells(chunk.fg_blocks)
 	return chunk
 
 
@@ -1294,7 +1508,11 @@ func update_streaming_focus(world_x: int, allow_origin_shift: bool = true) -> vo
 			if absi(cx - center_chunk) > unload_r:
 				var chunk: VoxelChunk = _loaded_chunks[cx]
 				_loaded_chunks.erase(cx)
+				if _fluid_sim != null:
+					var x0: int = cx * scfg.chunk_width
+					_fluid_sim.purge_x_range(x0, x0 + scfg.chunk_width - 1)
 				if is_instance_valid(chunk):
+					_unregister_chunk_trees(chunk)
 					chunk.queue_free()
 				unloaded_any = true
 
@@ -1376,6 +1594,9 @@ func _apply_floating_origin_shift(delta_x: int, new_origin: int) -> void:
 	for p: CPUParticles3D in _chip_particle_pool:
 		if is_instance_valid(p) and p.emitting:
 			p.position.x -= float(delta_x)
+	for p: CPUParticles3D in _steam_particle_pool:
+		if is_instance_valid(p) and p.emitting:
+			p.position.x -= float(delta_x)
 	for child: Node in get_children():
 		if child is Label3D:
 			(child as Label3D).position.x -= float(delta_x)
@@ -1397,8 +1618,93 @@ func get_block(pos: Vector2i) -> String:
 	return _fg_blocks.get(pos, "air")
 
 
+func is_block_type_solid(block_type: String) -> bool:
+	if block_type == "air" or block_type == "":
+		return false
+	var def: BlockDefinition = get_block_definition(block_type)
+	if def != null:
+		return def.is_solid
+	return block_type != "water" and block_type != "lava"
+
+
+func is_block_type_fluid(block_type: String) -> bool:
+	if block_type == "water" or block_type == "lava":
+		return true
+	var def: BlockDefinition = get_block_definition(block_type)
+	return def != null and def.is_fluid
+
+
 func is_solid(pos: Vector2i) -> bool:
-	return get_block(pos) != "air"
+	return is_block_type_solid(get_block(pos))
+
+
+func is_fluid(pos: Vector2i) -> bool:
+	return is_block_type_fluid(get_block(pos))
+
+
+func is_fluid_source(pos: Vector2i) -> bool:
+	return is_fluid(pos) and get_fluid_state(pos) == FluidSimulator.STATE_SOURCE
+
+
+func get_fluid_state(pos: Vector2i) -> int:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return FluidSimulator.STATE_SOURCE
+	if is_infinite_world:
+		var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
+		var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
+		if chunk == null:
+			chunk = _ensure_chunk_loaded_sync(cx)
+		return chunk.get_fluid_state(pos) if chunk != null else FluidSimulator.STATE_SOURCE
+	return int(_fluid_states.get(pos, FluidSimulator.STATE_SOURCE))
+
+
+func get_fluid_level(pos: Vector2i) -> int:
+	return FluidSimulator.get_effective_level(get_fluid_state(pos))
+
+
+func is_hazardous(pos: Vector2i) -> bool:
+	var b: String = get_block(pos)
+	if b == "air":
+		return false
+	var def: BlockDefinition = get_block_definition(b)
+	return def != null and def.is_hazardous
+
+
+func get_block_drag(pos: Vector2i) -> float:
+	var b: String = get_block(pos)
+	if b == "air":
+		return 1.0
+	var def: BlockDefinition = get_block_definition(b)
+	if def != null and def.is_fluid:
+		return def.fluid_drag
+	return 1.0
+
+
+## Non-loading foreground block query safe for fluid simulation ticks.
+func get_block_no_load(pos: Vector2i) -> String:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return "bedrock"
+	if not is_infinite_world and (pos.x < 0 or pos.x >= WORLD_WIDTH):
+		return "bedrock"
+	return _get_fg_block_no_load(pos)
+
+
+## Non-loading fluid state query safe for fluid simulation ticks.
+func get_fluid_state_no_load(pos: Vector2i) -> int:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return FluidSimulator.STATE_SOURCE
+	if is_infinite_world:
+		var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
+		var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
+		return chunk.get_fluid_state(pos) if chunk != null else FluidSimulator.STATE_SOURCE
+	return int(_fluid_states.get(pos, FluidSimulator.STATE_SOURCE))
+
+
+func _get_fluid_neighbor_info(pos: Vector2i) -> Dictionary:
+	return {
+		"type": get_block_no_load(pos),
+		"state": get_fluid_state_no_load(pos),
+	}
 
 
 func is_mineable(pos: Vector2i) -> bool:
@@ -1411,30 +1717,158 @@ func _is_valid_block_type(block_type: String) -> bool:
 	return _block_defs.has(block_type) or BLOCK_COLORS.has(block_type)
 
 
+## Places or updates a fluid cell with an explicit state bitfield (0 = source, 1..15 = flowing, 16 = falling).
+func set_fluid_cell(pos: Vector2i, fluid_type: String, state: int = FluidSimulator.STATE_SOURCE, emit_sig: bool = true) -> bool:
+	if not is_block_type_fluid(fluid_type):
+		return set_block(pos, fluid_type, emit_sig)
+	return _set_cell_internal(pos, fluid_type, state, emit_sig, true, true)
+
+
+## Begins a batched fluid simulation update so chunk meshes rebuild once per tick.
+func begin_fluid_batch() -> void:
+	_fluid_batch_updating = true
+	_dirty_solid_chunks.clear()
+	_dirty_fluid_chunks.clear()
+	_dirty_static_fluid = false
+	_fluid_batch_mutated = false
+
+
+## Sets a fluid cell from FluidSimulator without immediate mesh rebuild.
+func set_fluid_cell_from_sim(pos: Vector2i, fluid_type: String, state: int) -> void:
+	if _set_cell_internal(pos, fluid_type, state, false, false, true):
+		_fluid_batch_mutated = true
+
+
+## Sets a solid or air cell from FluidSimulator (e.g., draining or water+lava solidification) without immediate mesh rebuild.
+func set_block_from_fluid(pos: Vector2i, block_type: String) -> void:
+	if _set_cell_internal(pos, block_type, FluidSimulator.STATE_SOURCE, false, false, true):
+		_fluid_batch_mutated = true
+
+
+## Emits reaction feedback (steam particles and fluid_reaction signal) when water meets lava.
+func emit_fluid_reaction(pos: Vector2i, result_block: String) -> void:
+	spawn_steam_particles(pos)
+	fluid_reaction.emit(pos, result_block)
+
+
+## Flushes pending solid and fluid mesh rebuilds from a simulation tick and emits `world_changed` if mutated.
+func end_fluid_batch() -> bool:
+	_fluid_batch_updating = false
+	var mutated: bool = _fluid_batch_mutated
+	if is_infinite_world:
+		for cx_var: Variant in _dirty_solid_chunks.keys():
+			var chunk: VoxelChunk = _loaded_chunks.get(int(cx_var), null)
+			if chunk != null and is_instance_valid(chunk):
+				chunk.rebuild_fg_mesh()
+		for cx_var: Variant in _dirty_fluid_chunks.keys():
+			var chunk: VoxelChunk = _loaded_chunks.get(int(cx_var), null)
+			if chunk != null and is_instance_valid(chunk):
+				chunk.rebuild_fluid_mesh()
+	else:
+		if _dirty_static_fluid:
+			_rebuild_static_fluid_mesh()
+	_dirty_solid_chunks.clear()
+	_dirty_fluid_chunks.clear()
+	_dirty_static_fluid = false
+	_fluid_batch_mutated = false
+	if mutated:
+		world_changed.emit()
+	return mutated
+
+
+## Advances one deterministic simulation tick for `fluid_type` (useful for tests and step debugging).
+func step_fluid_tick(fluid_type: String) -> bool:
+	if _fluid_sim == null:
+		return false
+	return _fluid_sim.step_fluid(fluid_type)
+
+
+## Advances both water and lava simulations deterministically for `ticks` cycles.
+func step_all_fluids(ticks: int = 1) -> void:
+	if _fluid_sim == null:
+		return
+	for _i: int in range(maxi(1, ticks)):
+		_fluid_sim.step_fluid("water")
+		_fluid_sim.step_fluid("lava")
+
+
 func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool:
+	return _set_cell_internal(pos, block_type, FluidSimulator.STATE_SOURCE, emit_sig, true, true)
+
+
+func _set_cell_internal(
+	pos: Vector2i,
+	block_type: String,
+	fluid_state: int,
+	emit_sig: bool,
+	notify_sim: bool,
+	record_delta: bool
+) -> bool:
 	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
 		return false
+
+	var is_new_fluid: bool = is_block_type_fluid(block_type)
 
 	if is_infinite_world:
 		var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
 		var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
 		if chunk == null:
+			if not notify_sim:
+				return false
 			chunk = _ensure_chunk_loaded_sync(cx)
 		if chunk == null:
+			return false
+		var old_type: String = chunk.get_block(pos)
+		var old_state: int = chunk.get_fluid_state(pos)
+		if old_type == block_type and (not is_new_fluid or old_state == fluid_state):
 			return false
 		var existing_key: String = chunk.item_keys.get(pos, "")
 		if existing_key != "" and block_type == "air":
 			_collected_item_keys[existing_key] = true
 			if not _stream_context.is_empty():
 				(_stream_context["collected_keys"] as Dictionary)[existing_key] = true
-		chunk.set_block(pos, block_type, Callable(self, "_is_valid_block_type"))
-		if pos.x == chunk.world_x_start and _loaded_chunks.has(cx - 1):
-			(_loaded_chunks[cx - 1] as VoxelChunk).rebuild_fg_mesh()
-		elif pos.x == chunk.world_x_start + chunk.chunk_width - 1 and _loaded_chunks.has(cx + 1):
-			(_loaded_chunks[cx + 1] as VoxelChunk).rebuild_fg_mesh()
-		if not _chunk_deltas.has(cx):
-			_chunk_deltas[cx] = {}
-		_chunk_deltas[cx][pos] = block_type
+
+		if _fluid_batch_updating:
+			var dirty_mask: int = chunk.set_block_data_only(pos, block_type, fluid_state, Callable(self, "_is_valid_block_type"))
+			if (dirty_mask & 1) != 0:
+				_dirty_solid_chunks[cx] = true
+			if (dirty_mask & 2) != 0:
+				_dirty_fluid_chunks[cx] = true
+			if pos.x == chunk.world_x_start and _loaded_chunks.has(cx - 1):
+				if (dirty_mask & 1) != 0:
+					_dirty_solid_chunks[cx - 1] = true
+				_dirty_fluid_chunks[cx - 1] = true
+			elif pos.x == chunk.world_x_start + chunk.chunk_width - 1 and _loaded_chunks.has(cx + 1):
+				if (dirty_mask & 1) != 0:
+					_dirty_solid_chunks[cx + 1] = true
+				_dirty_fluid_chunks[cx + 1] = true
+		else:
+			chunk.set_block(pos, block_type, Callable(self, "_is_valid_block_type"), fluid_state)
+			if pos.x == chunk.world_x_start and _loaded_chunks.has(cx - 1):
+				var left_chunk: VoxelChunk = _loaded_chunks[cx - 1]
+				left_chunk.rebuild_fg_mesh()
+				left_chunk.rebuild_fluid_mesh()
+			elif pos.x == chunk.world_x_start + chunk.chunk_width - 1 and _loaded_chunks.has(cx + 1):
+				var right_chunk: VoxelChunk = _loaded_chunks[cx + 1]
+				right_chunk.rebuild_fg_mesh()
+				right_chunk.rebuild_fluid_mesh()
+
+		if block_type == "air":
+			_notify_tree_leaf_cleared(pos)
+		if record_delta:
+			if not _chunk_deltas.has(cx):
+				_chunk_deltas[cx] = {}
+			_chunk_deltas[cx][pos] = block_type
+			if is_new_fluid:
+				if not _chunk_fluid_deltas.has(cx):
+					_chunk_fluid_deltas[cx] = {}
+				_chunk_fluid_deltas[cx][pos] = fluid_state
+			elif _chunk_fluid_deltas.has(cx):
+				(_chunk_fluid_deltas[cx] as Dictionary).erase(pos)
+				if (_chunk_fluid_deltas[cx] as Dictionary).is_empty():
+					_chunk_fluid_deltas.erase(cx)
+		if notify_sim and _fluid_sim != null:
+			_fluid_sim.notify_cell_changed(pos)
 		if emit_sig:
 			world_changed.emit()
 		return true
@@ -1445,9 +1879,20 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 	if _batch_building:
 		if block_type != "air" and _is_valid_block_type(block_type):
 			_fg_blocks[pos] = block_type
+			if is_new_fluid:
+				_fluid_states[pos] = fluid_state
+			else:
+				_fluid_states.erase(pos)
 		else:
 			_fg_blocks.erase(pos)
+			_fluid_states.erase(pos)
 		return true
+
+	var old_finite_type: String = _fg_blocks.get(pos, "air")
+	var old_finite_state: int = int(_fluid_states.get(pos, FluidSimulator.STATE_SOURCE))
+	if old_finite_type == block_type and (not is_new_fluid or old_finite_state == fluid_state):
+		return false
+	var old_was_fluid: bool = is_block_type_fluid(old_finite_type)
 
 	clear_block_crack(pos, false)
 	_item_keys.erase(pos)
@@ -1470,14 +1915,33 @@ func set_block(pos: Vector2i, block_type: String, emit_sig: bool = true) -> bool
 
 	if block_type != "air" and _is_valid_block_type(block_type):
 		_fg_blocks[pos] = block_type
-		var mm_inst: MultiMeshInstance3D = _get_or_create_fg_multimesh(block_type)
-		var mm: MultiMesh = mm_inst.multimesh
-		var idx: int = mm.visible_instance_count
-		if idx >= mm.instance_count:
-			_grow_multimesh(mm, mm.instance_count + 64)
-		mm.visible_instance_count = idx + 1
-		mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, grid_to_world(pos, 0.0)))
-		_fg_instance_map[pos] = {"type": block_type, "idx": idx}
+		if is_new_fluid:
+			_fluid_states[pos] = fluid_state
+		else:
+			_fluid_states.erase(pos)
+			var mm_inst: MultiMeshInstance3D = _get_or_create_fg_multimesh(block_type)
+			var mm: MultiMesh = mm_inst.multimesh
+			var idx: int = mm.visible_instance_count
+			if idx >= mm.instance_count:
+				_grow_multimesh(mm, mm.instance_count + 64)
+			mm.visible_instance_count = idx + 1
+			mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, grid_to_world(pos, 0.0)))
+			_fg_instance_map[pos] = {"type": block_type, "idx": idx}
+	else:
+		_fg_blocks.erase(pos)
+		_fluid_states.erase(pos)
+		if block_type == "air":
+			_notify_tree_leaf_cleared(pos)
+
+	var touches_fluid: bool = old_was_fluid or is_new_fluid or not _fluid_states.is_empty()
+	if touches_fluid:
+		if _fluid_batch_updating:
+			_dirty_static_fluid = true
+		else:
+			_rebuild_static_fluid_mesh()
+
+	if notify_sim and _fluid_sim != null:
+		_fluid_sim.notify_cell_changed(pos)
 
 	if emit_sig:
 		world_changed.emit()
@@ -1525,6 +1989,8 @@ func _rebuild_fg_multimeshes() -> void:
 	var fg_groups: Dictionary = {}
 	for pos: Vector2i in _fg_blocks.keys():
 		var btype: String = _fg_blocks[pos]
+		if is_block_type_fluid(btype):
+			continue
 		if not fg_groups.has(btype):
 			fg_groups[btype] = []
 		fg_groups[btype].append(pos)
@@ -1538,6 +2004,59 @@ func _rebuild_fg_multimeshes() -> void:
 			var p: Vector2i = positions[i]
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, grid_to_world(p, 0.0)))
 			_fg_instance_map[p] = {"type": btype, "idx": i}
+
+
+func _rebuild_static_fluid_mesh() -> void:
+	if _static_fluid_mesh_inst == null or not is_instance_valid(_static_fluid_mesh_inst):
+		return
+	var has_fluid: bool = not _fluid_states.is_empty()
+	if not has_fluid:
+		for b_var: Variant in _fg_blocks.values():
+			if is_block_type_fluid(String(b_var)):
+				has_fluid = true
+				break
+	if not has_fluid:
+		_static_fluid_mesh_inst.mesh = null
+		return
+
+	var water_def: BlockDefinition = get_block_definition("water")
+	var lava_def: BlockDefinition = get_block_definition("lava")
+	var w_spread: int = water_def.fluid_max_spread if water_def != null else 7
+	var l_spread: int = lava_def.fluid_max_spread if lava_def != null else 3
+
+	var lava_arrays: Array = VoxelMeshBuilder.build_fluid_mesh_arrays(
+		_fg_blocks,
+		_fluid_states,
+		"lava",
+		l_spread,
+		0,
+		WORLD_WIDTH,
+		_block_palette
+	)
+	var water_arrays: Array = VoxelMeshBuilder.build_fluid_mesh_arrays(
+		_fg_blocks,
+		_fluid_states,
+		"water",
+		w_spread,
+		0,
+		WORLD_WIDTH,
+		_block_palette
+	)
+	if water_arrays.is_empty() and lava_arrays.is_empty():
+		_static_fluid_mesh_inst.mesh = null
+		return
+	var arr_mesh := ArrayMesh.new()
+	var surf_idx: int = 0
+	if not lava_arrays.is_empty():
+		arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lava_arrays)
+		if _lava_material != null:
+			arr_mesh.surface_set_material(surf_idx, _lava_material)
+		surf_idx += 1
+	if not water_arrays.is_empty():
+		arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
+		if _water_material != null:
+			arr_mesh.surface_set_material(surf_idx, _water_material)
+	_static_fluid_mesh_inst.mesh = arr_mesh
 
 
 func _is_in_cave_footprint(x: int, y: int) -> bool:
@@ -1710,13 +2229,20 @@ func spawn_break_particles(pos: Vector2i, block_type: String) -> void:
 	if not is_inside_tree() or block_type == "air":
 		return
 	block_broken.emit(pos, block_type)
+	spawn_break_particles_3d(grid_to_world(pos, 0.1), block_type)
+
+
+## Spawns pooled break particles at any 3D render-space position (including Z != 0 canopy layers).
+func spawn_break_particles_3d(world_pos: Vector3, block_type: String) -> void:
+	if not is_inside_tree() or block_type == "air":
+		return
 	if _break_particle_pool.is_empty():
 		return
 	var particles: CPUParticles3D = _break_particle_pool[_break_pool_index]
 	_break_pool_index = (_break_pool_index + 1) % _break_particle_pool.size()
 	if not is_instance_valid(particles):
 		return
-	particles.position = grid_to_world(pos, 0.1)
+	particles.position = world_pos
 	particles.color = get_block_color(block_type)
 	particles.restart()
 	particles.emitting = true
@@ -1740,6 +2266,22 @@ func spawn_mine_chip_particles(pos: Vector2i, block_type: String, strike_offset:
 	particles.emitting = true
 
 
+## Spawns pooled steam puff particles when water meets lava or the miner hits lava.
+func spawn_steam_particles(pos: Vector2i) -> void:
+	if not is_inside_tree():
+		return
+	if _steam_particle_pool.is_empty():
+		return
+	var steam: CPUParticles3D = _steam_particle_pool[_steam_pool_index]
+	_steam_pool_index = (_steam_pool_index + 1) % _steam_particle_pool.size()
+	if not is_instance_valid(steam):
+		return
+	steam.position = grid_to_world(pos, 0.25)
+	steam.color = Color(0.92, 0.94, 0.97, 0.85)
+	steam.restart()
+	steam.emitting = true
+
+
 func spawn_floating_text(pos: Vector2i, text_str: String, col: Color) -> void:
 	if not is_inside_tree():
 		return
@@ -1761,3 +2303,302 @@ func spawn_floating_text(pos: Vector2i, text_str: String, col: Color) -> void:
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(lbl, "outline_modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(lbl.queue_free)
+
+
+func _is_fg_cell_solid_for_tree(pos: Vector2i) -> bool:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return false
+	if is_infinite_world:
+		var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
+		var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
+		if chunk == null or not chunk.fg_blocks.has(pos):
+			return false
+		return is_block_type_solid(String(chunk.fg_blocks[pos]))
+	if not _fg_blocks.has(pos):
+		return false
+	return is_block_type_solid(String(_fg_blocks[pos]))
+
+
+func _register_tree_instance(tree_id: String, root_pos: Vector2i, tree: VoxelTree) -> void:
+	_active_trees[tree_id] = tree
+	var tmpl: Dictionary = VoxelTree.get_oak_template()
+	var trunk_offsets: Array[Vector2i] = tmpl["trunk_offsets"]
+	for t_off: Vector2i in trunk_offsets:
+		var tpos: Vector2i = root_pos + t_off
+		if _get_fg_block_no_load(tpos) == "wood":
+			_trunk_pos_to_tree_id[tpos] = tree_id
+	var leaf_offsets: Array[Vector2i] = tmpl["fg_leaf_offsets"]
+	for l_off: Vector2i in leaf_offsets:
+		var lpos: Vector2i = root_pos + l_off
+		if _get_fg_block_no_load(lpos) == "leaves":
+			_leaf_pos_to_tree_id[lpos] = tree_id
+
+
+func _get_fg_block_no_load(pos: Vector2i) -> String:
+	if pos.y < 0 or pos.y >= WORLD_HEIGHT:
+		return "air"
+	if is_infinite_world:
+		var cx: int = get_chunk_stream_config().world_x_to_chunk_x(pos.x)
+		var chunk: VoxelChunk = _loaded_chunks.get(cx, null)
+		return chunk.get_block(pos) if chunk != null else "air"
+	return _fg_blocks.get(pos, "air")
+
+
+func _has_intact_tree_trunk(root_pos: Vector2i, chunk: VoxelChunk = null) -> bool:
+	var tmpl: Dictionary = VoxelTree.get_oak_template()
+	var trunk_offsets: Array[Vector2i] = tmpl["trunk_offsets"]
+	for t_off: Vector2i in trunk_offsets:
+		var tpos: Vector2i = root_pos + t_off
+		if chunk != null:
+			if chunk.get_block(tpos) == "wood":
+				return true
+		elif _fg_blocks.get(tpos, "air") == "wood":
+			return true
+	return false
+
+
+func _spawn_static_trees() -> void:
+	if _trees_container == null or _static_tree_roots.is_empty():
+		return
+	for root_pos: Vector2i in _static_tree_roots:
+		var tree_id: String = VoxelTree.make_tree_id(root_pos)
+		if _felled_tree_ids.has(tree_id) or _active_trees.has(tree_id):
+			continue
+		if not _has_intact_tree_trunk(root_pos):
+			continue
+		var tree := VOXEL_TREE_SCENE.instantiate() as VoxelTree
+		if tree == null:
+			continue
+		tree.position = grid_to_world(root_pos, 0.0)
+		_trees_container.add_child(tree)
+		tree.setup(
+			tree_id,
+			root_pos,
+			_fg_chunk_material,
+			_block_palette,
+			shadows_enabled,
+			Callable(self, "_is_fg_cell_solid_for_tree")
+		)
+		_register_tree_instance(tree_id, root_pos, tree)
+
+
+func _spawn_chunk_trees(chunk: VoxelChunk) -> void:
+	if chunk == null or chunk.tree_roots.is_empty():
+		return
+	for root_pos: Vector2i in chunk.tree_roots:
+		var tree_id: String = VoxelTree.make_tree_id(root_pos)
+		if _felled_tree_ids.has(tree_id) or _active_trees.has(tree_id):
+			continue
+		if not _has_intact_tree_trunk(root_pos, chunk):
+			continue
+		var tree := VOXEL_TREE_SCENE.instantiate() as VoxelTree
+		if tree == null:
+			continue
+		tree.position = Vector3(float(root_pos.x - chunk.world_x_start), float(root_pos.y), 0.0)
+		chunk.add_child(tree)
+		chunk.add_tree_node(tree_id, tree)
+		tree.setup(
+			tree_id,
+			root_pos,
+			_fg_chunk_material,
+			_block_palette,
+			shadows_enabled,
+			Callable(self, "_is_fg_cell_solid_for_tree")
+		)
+		_register_tree_instance(tree_id, root_pos, tree)
+
+
+func _unregister_chunk_trees(chunk: VoxelChunk) -> void:
+	if chunk == null or chunk.tree_nodes.is_empty():
+		return
+	var tmpl: Dictionary = VoxelTree.get_oak_template()
+	var trunk_offsets: Array[Vector2i] = tmpl["trunk_offsets"]
+	var leaf_offsets: Array[Vector2i] = tmpl["fg_leaf_offsets"]
+	for tid_var: Variant in chunk.tree_nodes.keys():
+		var tid: String = String(tid_var)
+		var tree: VoxelTree = chunk.tree_nodes[tid]
+		if is_instance_valid(tree):
+			for t_off: Vector2i in trunk_offsets:
+				var tpos: Vector2i = tree.root_pos + t_off
+				if _trunk_pos_to_tree_id.get(tpos, "") == tid:
+					_trunk_pos_to_tree_id.erase(tpos)
+			for l_off: Vector2i in leaf_offsets:
+				var lpos: Vector2i = tree.root_pos + l_off
+				if _leaf_pos_to_tree_id.get(lpos, "") == tid:
+					_leaf_pos_to_tree_id.erase(lpos)
+		_active_trees.erase(tid)
+	chunk.tree_nodes.clear()
+
+
+func _notify_tree_leaf_cleared(pos: Vector2i) -> void:
+	if not _leaf_pos_to_tree_id.has(pos):
+		return
+	var leaf_tid: String = _leaf_pos_to_tree_id[pos]
+	_leaf_pos_to_tree_id.erase(pos)
+	var leaf_tree: VoxelTree = _active_trees.get(leaf_tid, null)
+	if is_instance_valid(leaf_tree) and not leaf_tree.is_felling:
+		leaf_tree.rebuild_canopy_mesh(Callable(self, "_is_fg_cell_solid_for_tree"))
+
+
+## Returns the owning tree_id if `pos` is an intact trunk wood block of an active 3D tree, or "" otherwise.
+func get_tree_id_at_trunk(pos: Vector2i) -> String:
+	var tid: String = String(_trunk_pos_to_tree_id.get(pos, ""))
+	if tid == "":
+		return ""
+	var tree: VoxelTree = _active_trees.get(tid, null)
+	if not is_instance_valid(tree) or tree.is_felling:
+		return ""
+	return tid
+
+
+## Synchronously clears an active 3D tree (trunk, foreground leaves, and 3D canopy) and marks it felled.
+func clear_tree_instant(tree_id: String) -> void:
+	var tree: VoxelTree = _active_trees.get(tree_id, null)
+	if not is_instance_valid(tree):
+		return
+
+	tree.is_felling = true
+	_felled_tree_ids[tree_id] = true
+	if not _stream_context.is_empty() and _stream_context.has("felled_tree_ids"):
+		(_stream_context["felled_tree_ids"] as Dictionary)[tree_id] = true
+
+	var root_pos: Vector2i = tree.root_pos
+	var tmpl: Dictionary = VoxelTree.get_oak_template()
+	var trunk_offsets: Array[Vector2i] = tmpl["trunk_offsets"]
+	var leaf_offsets: Array[Vector2i] = tmpl["fg_leaf_offsets"]
+
+	for t_off: Vector2i in trunk_offsets:
+		var tpos: Vector2i = root_pos + t_off
+		if _trunk_pos_to_tree_id.get(tpos, "") == tree_id:
+			_trunk_pos_to_tree_id.erase(tpos)
+		if get_block(tpos) == "wood":
+			set_block(tpos, "air", false)
+
+	for l_off: Vector2i in leaf_offsets:
+		var lpos: Vector2i = root_pos + l_off
+		var owns_leaf: bool = _leaf_pos_to_tree_id.get(lpos, "") == tree_id
+		if owns_leaf:
+			_leaf_pos_to_tree_id.erase(lpos)
+		if (owns_leaf or not _leaf_pos_to_tree_id.has(lpos)) and get_block(lpos) == "leaves":
+			set_block(lpos, "air", false)
+
+	_active_trees.erase(tree_id)
+	if tree.get_parent() is VoxelChunk:
+		(tree.get_parent() as VoxelChunk).remove_tree_node(tree_id)
+	tree.queue_free()
+
+
+## Performs bottom-to-top cascading tree felling (remaining trunk + 3D canopy) and returns {"felled": bool, "extra_wood": int}.
+func fell_tree(
+	tree_id: String,
+	broken_pos: Vector2i,
+	speed_mult_fn: Callable = Callable(),
+	cancel_check_fn: Callable = Callable(),
+	instant: bool = false
+) -> Dictionary:
+	var tree: VoxelTree = _active_trees.get(tree_id, null)
+	if not is_instance_valid(tree) or tree.is_felling:
+		return {"felled": false, "extra_wood": 0}
+
+	tree.is_felling = true
+	_felled_tree_ids[tree_id] = true
+	if not _stream_context.is_empty() and _stream_context.has("felled_tree_ids"):
+		(_stream_context["felled_tree_ids"] as Dictionary)[tree_id] = true
+
+	var root_pos: Vector2i = tree.root_pos
+	var tmpl: Dictionary = VoxelTree.get_oak_template()
+	var trunk_offsets: Array[Vector2i] = tmpl["trunk_offsets"]
+	var leaf_offsets: Array[Vector2i] = tmpl["fg_leaf_offsets"]
+
+	var trunk_by_dy: Dictionary = {} # int dy -> Vector2i
+	var leaves_by_dy: Dictionary = {} # int dy -> Array[Vector2i]
+	var extra_wood: int = 0
+
+	for t_off: Vector2i in trunk_offsets:
+		var tpos: Vector2i = root_pos + t_off
+		if _trunk_pos_to_tree_id.get(tpos, "") == tree_id:
+			_trunk_pos_to_tree_id.erase(tpos)
+		if tpos != broken_pos and get_block(tpos) == "wood":
+			trunk_by_dy[t_off.y] = tpos
+			extra_wood += 1
+
+	for l_off: Vector2i in leaf_offsets:
+		var lpos: Vector2i = root_pos + l_off
+		var owns_leaf: bool = _leaf_pos_to_tree_id.get(lpos, "") == tree_id
+		if owns_leaf:
+			_leaf_pos_to_tree_id.erase(lpos)
+		if (owns_leaf or not _leaf_pos_to_tree_id.has(lpos)) and get_block(lpos) == "leaves":
+			if not leaves_by_dy.has(l_off.y):
+				leaves_by_dy[l_off.y] = []
+			(leaves_by_dy[l_off.y] as Array).append(lpos)
+
+	var my_token: int = _tree_felling_token
+	for dy: int in range(1, VoxelTree.CANOPY_MAX_DY + 1):
+		var has_trunk: bool = trunk_by_dy.has(dy)
+		var fg_leaf_list: Array = leaves_by_dy.get(dy, [])
+		var has_fg_leaves: bool = not fg_leaf_list.is_empty()
+		var has_ext: bool = false
+		if is_instance_valid(tree):
+			for ext_var: Variant in tree._remaining_ext_leaves.keys():
+				if (ext_var as Vector3i).y == dy:
+					has_ext = true
+					break
+		if not has_trunk and not has_fg_leaves and not has_ext:
+			continue
+
+		if not instant and is_inside_tree():
+			var elapsed_1x: float = 0.0
+			while elapsed_1x < TREE_FELL_LAYER_INTERVAL_1X:
+				if _tree_felling_token != my_token or not is_inside_tree():
+					return {"felled": false, "extra_wood": 0, "aborted": true}
+				if cancel_check_fn.is_valid() and bool(cancel_check_fn.call()):
+					instant = true
+					break
+				if not get_tree().paused:
+					var sm: float = 1.0
+					if speed_mult_fn.is_valid():
+						sm = maxf(float(speed_mult_fn.call()), 0.05)
+					elapsed_1x += minf(get_process_delta_time(), 0.05) * sm
+				await get_tree().process_frame
+			if _tree_felling_token != my_token:
+				return {"felled": false, "extra_wood": 0, "aborted": true}
+
+		if has_trunk:
+			var tpos: Vector2i = trunk_by_dy[dy] as Vector2i
+			if get_block(tpos) == "wood":
+				set_block(tpos, "air", false)
+				if not instant:
+					spawn_break_particles(tpos, "wood")
+
+		if has_fg_leaves:
+			for idx: int in range(fg_leaf_list.size()):
+				var lpos: Vector2i = fg_leaf_list[idx] as Vector2i
+				if get_block(lpos) == "leaves":
+					set_block(lpos, "air", false)
+					if not instant and (idx == 0 or idx == fg_leaf_list.size() - 1):
+						spawn_break_particles(lpos, "leaves")
+
+		if is_instance_valid(tree) and has_ext:
+			var removed_ext: Array[Vector3i] = tree.remove_canopy_y_layer(dy, Callable(self, "_is_fg_cell_solid_for_tree"))
+			if not instant and is_inside_tree() and not removed_ext.is_empty():
+				var spawned_front: bool = false
+				var spawned_back: bool = false
+				for off: Vector3i in removed_ext:
+					if off.z > 0 and not spawned_front:
+						spawn_break_particles_3d(grid_to_world(root_pos + Vector2i(off.x, off.y), float(off.z)), "leaves")
+						spawned_front = true
+					elif off.z < 0 and not spawned_back:
+						spawn_break_particles_3d(grid_to_world(root_pos + Vector2i(off.x, off.y), float(off.z)), "leaves")
+						spawned_back = true
+					if spawned_front and spawned_back:
+						break
+
+		world_changed.emit()
+
+	_active_trees.erase(tree_id)
+	if is_instance_valid(tree):
+		if tree.get_parent() is VoxelChunk:
+			(tree.get_parent() as VoxelChunk).remove_tree_node(tree_id)
+		tree.queue_free()
+
+	return {"felled": true, "extra_wood": extra_wood}

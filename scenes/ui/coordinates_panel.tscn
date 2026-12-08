@@ -1,0 +1,61 @@
+[gd_scene format=3 uid="uid://cr7ybihemyils"]
+
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_axis_sep"]
+color = Color(0.68, 0.72, 0.76, 0.7)
+grow_begin = -4.0
+grow_end = -4.0
+thickness = 2
+vertical = true
+
+[node name="CoordinatesPanel" type="PanelContainer"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -32.0
+offset_top = -8.0
+offset_right = -32.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="HBoxContainer" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="XGroup" type="HBoxContainer" parent="HBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="XLabel" type="Label" parent="HBoxContainer/XGroup"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Eixo das abscissas (eixo x):"
+
+[node name="XValue" type="Label" parent="HBoxContainer/XGroup"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "0"
+horizontal_alignment = 2
+
+[node name="AxisSeparator" type="VSeparator" parent="HBoxContainer"]
+layout_mode = 2
+theme_override_styles/separator = SubResource("StyleBoxLine_axis_sep")
+
+[node name="YGroup" type="HBoxContainer" parent="HBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="YLabel" type="Label" parent="HBoxContainer/YGroup"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Eixo das ordenadas (eixo y):"
+
+[node name="YValue" type="Label" parent="HBoxContainer/YGroup"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "29"
+horizontal_alignment = 2

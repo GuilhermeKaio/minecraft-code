@@ -6,22 +6,22 @@
 script = ExtResource("1_task")
 task_id = "ch01_t01_move"
 title = "1. Mover até a Árvore"
-objective_text = "Faça o Miner andar para a direita até ficar em frente à árvore em (58, 29)."
+objective_text = "Faça o Miner andar para a direita até ficar em frente à árvore em (3, 28)."
 keep_previous_code = false
-starter_code = "# Use move_right() para andar ate a celula marcada em (58, 29)
+starter_code = "# Use move_right() para andar ate a celula marcada em (3, 28)
 move_right()
 "
-hints = PackedStringArray("Cada chamada de move_right() move o Miner 1 bloco para a direita.", "Você começou em (56, 29) e precisa chegar em (58, 29): faltam 2 passos.", "Exemplo de código:\nmove_right()\nmove_right()")
+hints = PackedStringArray("Cada chamada de move_right() move o Miner 1 bloco para a direita.", "Você começou em (0, 28) e precisa chegar em (3, 28): faltam 3 passos.", "Exemplo de código:\nmove_right()\nmove_right()\nmove_right()")
 highlighted_commands = PackedStringArray("move_right()", "move_left()")
 title_pt = "1. Mover até a Árvore"
-objective_text_pt = "Faça o Miner andar para a direita até ficar em frente à árvore em (58, 29)."
-starter_code_pt = "# Use mover_direita() para andar até a célula marcada em (58, 29)
+objective_text_pt = "Faça o Miner andar para a direita até ficar em frente à árvore em (3, 28)."
+starter_code_pt = "# Use mover_direita() para andar até a célula marcada em (3, 28)
 mover_direita()
 "
-hints_pt = PackedStringArray("Cada chamada de mover_direita() move o Miner 1 bloco para a direita.", "Você começou em (56, 29) e precisa chegar em (58, 29): faltam 2 passos.", "Exemplo de código:\nmover_direita()\nmover_direita()")
+hints_pt = PackedStringArray("Cada chamada de mover_direita() move o Miner 1 bloco para a direita.", "Você começou em (0, 28) e precisa chegar em (3, 28): faltam 3 passos.", "Exemplo de código:\nmover_direita()\nmover_direita()\nmover_direita()")
 highlighted_commands_pt = PackedStringArray("mover_direita()", "mover_esquerda()")
 complete_immediately_on_goals = false
 require_target_pos = true
-target_pos = Vector2i(58, 29)
+target_pos = Vector2i(3, 28)
 target_pos_tolerance = 0
 required_commands = Array[String](["move_right"])

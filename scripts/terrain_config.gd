@@ -35,6 +35,25 @@ extends Resource
 @export var enable_caves: bool = true
 @export var cave_config: CaveConfig = null
 
+@export_group("Surface Trees (3D Oak)")
+@export var enable_trees: bool = true
+@export_range(6, 32) var tree_cell_width: int = 12
+@export_range(0.0, 1.0, 0.05) var tree_spawn_chance: float = 0.85
+@export_range(0, 10) var tree_spawn_clear_radius: int = 3
+@export var enable_bg_trees: bool = true
+@export_range(3, 12) var bg_tree_min_layer: int = 5
+@export_range(2, 10) var bg_tree_layer_step: int = 4
+@export_range(6, 32) var bg_tree_cell_width: int = 14
+@export_range(0.0, 1.0, 0.05) var bg_tree_spawn_chance: float = 0.60
+
+@export_group("Fluids (Water & Lava)")
+@export var enable_fluids: bool = false
+@export_range(1, 16) var lava_lake_max_y: int = 5
+@export_range(4, 30) var water_pool_min_y: int = 9
+@export_range(8, 36) var water_pool_max_y: int = 20
+@export_range(0.0, 1.0, 0.05) var water_pool_chance: float = 0.35
+@export_range(0, 24) var fluid_spawn_clear_radius: int = 10
+
 
 ## Returns a duplicated FastNoiseLite instance configured with `seed_value`, never mutating the resource.
 func create_height_noise(seed_value: int) -> FastNoiseLite:

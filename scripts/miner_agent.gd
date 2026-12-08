@@ -2,6 +2,7 @@ class_name MinerAgent
 extends Node3D
 
 signal state_changed
+signal hazard_hit(hazard_type: String, pos: Vector2i)
 
 const HEIGHT_BLOCKS: int = 2
 const BASE_STEP_DURATION: float = 0.42
@@ -12,6 +13,8 @@ var grid_pos: Vector2i = VoxelWorld.SPAWN_POS
 var facing: int = 1 # 1 = Right (+X), -1 = Left (-X)
 var inventory: Dictionary = {}
 var step_duration: float = BASE_STEP_DURATION
+var is_hazard_triggered: bool = false
+var last_hazard_type: String = ""
 
 var _visual_root: Node3D
 var _character_model: Node3D
@@ -170,6 +173,8 @@ func reset_state(spawn_pos: Vector2i = VoxelWorld.SPAWN_POS, initial_inv: Dictio
 	cancel_active_action()
 	grid_pos = spawn_pos
 	facing = 1
+	is_hazard_triggered = false
+	last_hazard_type = ""
 	if initial_inv.is_empty():
 		inventory = {
 			"dirt": 10,
@@ -234,6 +239,48 @@ func _can_occupy(foot_pos: Vector2i) -> bool:
 	return not world.is_solid(foot_pos) and not world.is_solid(foot_pos + Vector2i(0, 1))
 
 
+## Returns true if the miner's feet or head currently occupy water.
+func is_in_water() -> bool:
+	if world == null:
+		return false
+	return world.get_block(grid_pos) == "water" or world.get_block(grid_pos + Vector2i(0, 1)) == "water"
+
+
+## Returns true if the miner's feet or head currently touch a hazardous block (lava).
+func is_in_lava() -> bool:
+	if world == null:
+		return false
+	return world.is_hazardous(grid_pos) or world.is_hazardous(grid_pos + Vector2i(0, 1))
+
+
+## Checks if the miner is touching an environmental hazard and triggers feedback/signals once.
+func check_environmental_hazards() -> bool:
+	if world == null:
+		return false
+	if is_in_lava():
+		if not is_hazard_triggered:
+			is_hazard_triggered = true
+			last_hazard_type = "lava"
+			world.spawn_break_particles(grid_pos, "lava")
+			world.spawn_steam_particles(grid_pos)
+			world.spawn_floating_text(grid_pos, "LAVA!", Color(1.0, 0.35, 0.1))
+			_play_squash_stretch(Vector3(1.22, 0.78, 1.22), 0.18)
+			hazard_hit.emit("lava", grid_pos)
+			state_changed.emit()
+		return true
+	if is_hazard_triggered:
+		is_hazard_triggered = false
+		last_hazard_type = ""
+	return false
+
+
+func _get_move_duration(base_dur: float) -> float:
+	if world != null and is_in_water():
+		var drag: float = maxf(world.get_block_drag(grid_pos), 0.25)
+		return base_dur / drag
+	return base_dur
+
+
 func move_left() -> bool:
 	return await _move_horizontal(-1)
 
@@ -254,25 +301,32 @@ func _move_horizontal(dx: int) -> bool:
 	# Require both foot level (target) and head level (target + (0, 1)) to be free
 	if _can_occupy(target):
 		grid_pos = target
-		await _tween_to_grid(grid_pos, step_duration, token)
+		await _tween_to_grid(grid_pos, _get_move_duration(step_duration), token)
 		if token != _reset_token:
 			return false
+		if check_environmental_hazards():
+			_sync_world_streaming()
+			state_changed.emit()
+			return false
 		await apply_gravity(token)
+		if token != _reset_token:
+			return false
 		_sync_world_streaming()
 		state_changed.emit()
-		return true
+		return not is_hazard_triggered
 
 	# Auto step-up 1 block if target foot is solid, both cells of step_up_target are free, and space above current head is free
 	var step_up_target: Vector2i = target + Vector2i(0, 1)
 	var above_head: Vector2i = grid_pos + Vector2i(0, HEIGHT_BLOCKS)
 	if world.is_solid(target) and _can_occupy(step_up_target) and not world.is_solid(above_head):
 		grid_pos = step_up_target
-		await _tween_step_up(grid_pos, step_duration * 1.2, token)
+		await _tween_step_up(grid_pos, _get_move_duration(step_duration * 1.2), token)
 		if token != _reset_token:
 			return false
+		var hit_hazard: bool = check_environmental_hazards()
 		_sync_world_streaming()
 		state_changed.emit()
-		return true
+		return not hit_hazard
 
 	# Blocked: bump animation
 	await _tween_bump(Vector3(float(dx) * 0.18, 0.0, 0.0), token)
@@ -295,22 +349,31 @@ func jump() -> bool:
 	var front_up: Vector2i = grid_pos + Vector2i(facing, 1)
 	if world.is_solid(front) and _can_occupy(front_up):
 		grid_pos = front_up
-		await _tween_step_up(grid_pos, step_duration * 1.25, token)
+		await _tween_step_up(grid_pos, _get_move_duration(step_duration * 1.25), token)
 		if token != _reset_token:
 			return false
+		var hit_hazard: bool = check_environmental_hazards()
 		_sync_world_streaming()
 		state_changed.emit()
-		return true
+		return not hit_hazard
 
-	# Vertical hop in place
+	var started_in_water: bool = is_in_water()
+	# Vertical hop / swim upward
 	grid_pos = grid_pos + Vector2i(0, 1)
-	await _tween_to_grid(grid_pos, step_duration, token)
+	await _tween_to_grid(grid_pos, _get_move_duration(step_duration), token)
 	if token != _reset_token:
 		return false
-	await apply_gravity(token)
+	if check_environmental_hazards():
+		_sync_world_streaming()
+		state_changed.emit()
+		return false
+	if not started_in_water or (not is_in_water() and world.get_block(grid_pos + Vector2i(0, -1)) != "water"):
+		await apply_gravity(token)
+		if token != _reset_token:
+			return false
 	_sync_world_streaming()
 	state_changed.emit()
-	return true
+	return not is_hazard_triggered
 
 
 func mine_left() -> bool:
@@ -344,16 +407,33 @@ func _mine_offset(offset: Vector2i) -> bool:
 		return false
 
 	var mined_type: String = world.get_block(target)
+	var tree_id: String = world.get_tree_id_at_trunk(target) if mined_type == "wood" else ""
 	var completed: bool = await _perform_progressive_mine(offset, target, mined_type, token)
 	if not completed or token != _reset_token:
 		return false
 
 	world.set_block(target, "air")
 	world.spawn_break_particles(target, mined_type)
-	if mined_type in ["iron", "gold", "diamond", "wood"]:
-		var txt_col: Color = world.get_block_color(mined_type).lightened(0.25)
-		world.spawn_floating_text(target, "+1 " + mined_type.to_upper(), txt_col)
-	inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
+	if tree_id != "":
+		var is_instant: bool = step_duration <= 0.001 or not is_inside_tree()
+		var fell_res: Dictionary = await world.fell_tree(
+			tree_id,
+			target,
+			func() -> float: return get_speed_multiplier(),
+			func() -> bool: return token != _reset_token or not is_inside_tree(),
+			is_instant
+		)
+		if token != _reset_token:
+			return false
+		var total_wood: int = 1 + int(fell_res.get("extra_wood", 0))
+		inventory["wood"] = int(inventory.get("wood", 0)) + total_wood
+		var wood_col: Color = world.get_block_color("wood").lightened(0.25)
+		world.spawn_floating_text(target, "+%d WOOD" % total_wood, wood_col)
+	else:
+		if mined_type in ["iron", "gold", "diamond", "wood", "obsidian"]:
+			var txt_col: Color = world.get_block_color(mined_type).lightened(0.25)
+			world.spawn_floating_text(target, "+1 " + mined_type.to_upper(), txt_col)
+		inventory[mined_type] = int(inventory.get(mined_type, 0)) + 1
 
 	await apply_gravity(token)
 	_sync_world_streaming()
@@ -432,11 +512,13 @@ func _place_offset(offset: Vector2i, requested_type: String) -> bool:
 func _resolve_place_block_type(requested_type: String) -> String:
 	var clean: String = requested_type.strip_edges().to_lower()
 	if clean == "" or clean == "any":
-		for candidate: String in ["stone", "dirt", "wood", "grass", "iron", "gold", "diamond"]:
+		for candidate: String in ["stone", "cobblestone", "dirt", "wood", "leaves", "grass", "obsidian", "iron", "gold", "diamond"]:
 			if int(inventory.get(candidate, 0)) > 0:
 				return candidate
 		return ""
 	if not VoxelWorld.BLOCK_COLORS.has(clean) or clean == "bedrock":
+		return ""
+	if world != null and world.is_block_type_fluid(clean):
 		return ""
 	if int(inventory.get(clean, 0)) <= 0:
 		return ""
@@ -457,6 +539,13 @@ func inspect_up() -> String:
 
 func inspect_down() -> String:
 	return _inspect_offset(Vector2i(0, -1))
+
+
+## Returns the block or fluid at the miner's feet cell (e.g. "water", "lava", or "air").
+func inspect_here() -> String:
+	if world == null:
+		return "air"
+	return world.get_block(grid_pos)
 
 
 func _inspect_offset(offset: Vector2i) -> String:
@@ -487,11 +576,15 @@ func apply_gravity(token: int = -1) -> void:
 		var below: Vector2i = grid_pos + Vector2i(0, -1)
 		if world.is_solid(below):
 			break
+		var in_fluid: bool = world.get_block(below) == "water" or is_in_water()
+		var fall_dur: float = step_duration * (1.05 if in_fluid else 0.75)
 		grid_pos = below
 		fell_blocks += 1
-		await _tween_to_grid(grid_pos, step_duration * 0.75, token)
+		await _tween_to_grid(grid_pos, fall_dur, token)
+		if check_environmental_hazards():
+			break
 		safety += 1
-	if fell_blocks > 0 and token == _reset_token:
+	if fell_blocks > 0 and token == _reset_token and not is_hazard_triggered:
 		_play_squash_stretch(Vector3(1.16, 0.84, 1.16), 0.14)
 
 
@@ -568,7 +661,7 @@ func _perform_progressive_mine(offset: Vector2i, target: Vector2i, block_type: S
 	var base_duration: float = maxf(world.get_block_break_duration(block_type), 0.1)
 	_active_mining_target = target
 	var block_node: MeshInstance3D = world.get_block_node(target)
-	var block_base_pos: Vector3 = world.grid_to_world(target, 0.0)
+	var block_base_pos: Vector3 = block_node.position if is_instance_valid(block_node) else world.grid_to_world(target, 0.0)
 
 	var elapsed_1x: float = 0.0
 	var next_hit_1x: float = 0.0

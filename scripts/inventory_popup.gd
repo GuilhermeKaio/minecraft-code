@@ -1,23 +1,28 @@
 class_name InventoryPopup
 extends PanelContainer
-## Floating inventory pop-up showing a 4-column grid of collected blocks as spinning 3D cubes.
+## Horizontal inventory bar docked beside CameraToolbar showing collected blocks as spinning 3D cubes.
 
 const INVENTORY_SLOT_SCENE: PackedScene = preload("res://scenes/ui/inventory_slot.tscn")
-const BLOCK_ORDER: Array[String] = ["grass", "dirt", "stone", "wood", "iron", "gold", "diamond"]
+const BLOCK_ORDER: Array[String] = ["grass", "dirt", "stone", "cobblestone", "wood", "leaves", "obsidian", "iron", "gold", "diamond"]
 const BLOCK_DISPLAY_NAMES_PT: Dictionary = {
 	"grass": "Grama",
 	"dirt": "Terra",
 	"stone": "Pedra",
+	"cobblestone": "Pedregulho",
 	"wood": "Madeira",
+	"leaves": "Folhas",
+	"obsidian": "Obsidiana",
 	"iron": "Ferro",
 	"gold": "Ouro",
 	"diamond": "Diamante",
+	"water": "Água",
+	"lava": "Lava",
 }
 
-@onready var _title_label: Label = $VBoxContainer/HeaderRow/TitleLabel
-@onready var _total_label: Label = $VBoxContainer/HeaderRow/TotalLabel
-@onready var _empty_label: Label = $VBoxContainer/EmptyLabel
-@onready var _slots_grid: GridContainer = $VBoxContainer/SlotsGrid
+@onready var _title_label: Label = $ContentRow/HeaderBox/TitleLabel
+@onready var _total_label: Label = $ContentRow/HeaderBox/TotalLabel
+@onready var _empty_label: Label = $ContentRow/EmptyLabel
+@onready var _slots_row: HBoxContainer = $ContentRow/SlotsRow
 
 var _slots: Dictionary = {} # String block_id -> InventorySlot
 var _slot_style: StyleBox = null
@@ -55,14 +60,13 @@ func apply_theme_styles(
 			slot.apply_theme(_slot_style, _count_font)
 
 
-## Shows or hides the pop-up and toggles 3D SubViewport rendering for all slots.
+## Shows or hides the inventory bar and toggles 3D SubViewport rendering for all slots.
 func set_popup_open(is_open: bool) -> void:
 	visible = is_open
 	for slot: InventorySlot in _slots.values():
 		if is_instance_valid(slot):
 			slot.set_rendering_active(is_open)
-	if is_open:
-		reset_size()
+	_sync_dock_size.call_deferred()
 
 
 ## Syncs the slot grid to display only blocks present in `inventory` (count > 0).
@@ -96,8 +100,8 @@ func update_inventory(inventory: Dictionary, world: VoxelWorld) -> void:
 			_slots.erase(block_id)
 			if is_instance_valid(old_slot):
 				old_slot.set_rendering_active(false)
-				if old_slot.get_parent() == _slots_grid:
-					_slots_grid.remove_child(old_slot)
+				if old_slot.get_parent() == _slots_row:
+					_slots_row.remove_child(old_slot)
 				old_slot.queue_free()
 
 	for order_idx: int in range(active_ids.size()):
@@ -106,14 +110,14 @@ func update_inventory(inventory: Dictionary, world: VoxelWorld) -> void:
 		if _slots.has(block_id):
 			var slot: InventorySlot = _slots[block_id]
 			slot.set_count(qty, visible)
-			if _slots_grid != null and slot.get_index() != order_idx:
-				_slots_grid.move_child(slot, order_idx)
+			if _slots_row != null and slot.get_index() != order_idx:
+				_slots_row.move_child(slot, order_idx)
 		else:
 			var slot := INVENTORY_SLOT_SCENE.instantiate() as InventorySlot
 			_slots[block_id] = slot
-			if _slots_grid != null:
-				_slots_grid.add_child(slot)
-				_slots_grid.move_child(slot, order_idx)
+			if _slots_row != null:
+				_slots_row.add_child(slot)
+				_slots_row.move_child(slot, order_idx)
 			var display_name: String = String(BLOCK_DISPLAY_NAMES_PT.get(block_id, block_id.capitalize()))
 			var mat: Material = world.get_block_material(block_id) if world != null else null
 			var col: Color = world.get_block_color(block_id) if world != null else Color(0.6, 0.6, 0.6)
@@ -123,18 +127,28 @@ func update_inventory(inventory: Dictionary, world: VoxelWorld) -> void:
 	if _total_label != null:
 		if total_items == 0:
 			_total_label.text = ""
+			_total_label.visible = false
 		elif total_items == 1:
 			_total_label.text = "1 item"
+			_total_label.visible = true
 		else:
 			_total_label.text = "%d itens" % total_items
+			_total_label.visible = true
 
 	var is_empty: bool = active_ids.is_empty()
 	if _empty_label != null:
 		_empty_label.visible = is_empty
-	if _slots_grid != null:
-		_slots_grid.visible = not is_empty
+	if _slots_row != null:
+		_slots_row.visible = not is_empty
 
+	_sync_dock_size.call_deferred()
+
+
+func _sync_dock_size() -> void:
 	reset_size()
+	var parent_ctrl := get_parent() as Control
+	if parent_ctrl != null:
+		parent_ctrl.reset_size()
 
 
 func get_slot_count() -> int:

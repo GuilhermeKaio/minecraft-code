@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BlockDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/block_definition.gd" id="1_block_def"]
+
+[resource]
+script = ExtResource("1_block_def")
+id = "obsidian"
+display_name = "Obsidian"
+color = Color(0.14, 0.09, 0.24, 1)
+top_highlight = 0.06
+mineable = true
+break_duration = 3.2
+is_solid = true
+is_hazardous = false
+is_fluid = false

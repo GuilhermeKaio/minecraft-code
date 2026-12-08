@@ -21,3 +21,7 @@ height_noise = SubResource("FastNoiseLite_67iiq")
 height_curve = SubResource("Curve_6j8vd")
 min_surface_y = 15
 max_surface_y = 46
+tree_cell_width = 24
+tree_spawn_chance = 0.15
+bg_tree_cell_width = 26
+bg_tree_spawn_chance = 0.12

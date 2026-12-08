@@ -8,8 +8,8 @@ signal menu_requested
 
 const GREY_PANEL_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_depth_flat.png")
 const GREY_FLAT_TEX: Texture2D = preload("res://assets/ui/grey/button_rectangle_flat.png")
-const RED_BTN_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_depth_flat.png")
-const RED_FLAT_TEX: Texture2D = preload("res://assets/ui/red/button_rectangle_flat.png")
+const GREEN_BTN_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_depth_flat.png")
+const GREEN_FLAT_TEX: Texture2D = preload("res://assets/ui/green/button_rectangle_flat.png")
 
 @onready var _backdrop: ColorRect = $Backdrop
 @onready var _card: PanelContainer = $CenterContainer/PauseCard
@@ -91,11 +91,11 @@ func _make_tex(tex: Texture2D, pad_h: int, pad_top: int, pad_bottom: int, has_de
 	return sb
 
 
-func _style_btn(btn: Button, is_red: bool) -> void:
-	var tex_n: Texture2D = RED_BTN_TEX if is_red else GREY_PANEL_TEX
-	var tex_p: Texture2D = RED_FLAT_TEX if is_red else GREY_FLAT_TEX
-	var txt_col: Color = Color.WHITE if is_red else Color("#1A1A1A")
-	var hover_tint: Color = Color(1.06, 1.06, 1.06, 1.0) if is_red else Color(0.96, 0.98, 0.97, 1.0)
+func _style_btn(btn: Button, is_green: bool) -> void:
+	var tex_n: Texture2D = GREEN_BTN_TEX if is_green else GREY_PANEL_TEX
+	var tex_p: Texture2D = GREEN_FLAT_TEX if is_green else GREY_FLAT_TEX
+	var txt_col: Color = Color.WHITE if is_green else Color("#1A1A1A")
+	var hover_tint: Color = Color(1.06, 1.06, 1.06, 1.0) if is_green else Color(0.96, 0.98, 0.97, 1.0)
 	btn.add_theme_stylebox_override("normal", _make_tex(tex_n, 16, 10, 14, true, Color.WHITE))
 	btn.add_theme_stylebox_override("hover", _make_tex(tex_n, 16, 10, 14, true, hover_tint))
 	btn.add_theme_stylebox_override("pressed", _make_tex(tex_p, 16, 12, 12, false, Color(0.93, 0.93, 0.93, 1.0)))
@@ -108,7 +108,7 @@ func _style_btn(btn: Button, is_red: bool) -> void:
 
 func _apply_styles() -> void:
 	_card.add_theme_stylebox_override("panel", _make_tex(GREY_PANEL_TEX, 4, 4, 8, true, Color.WHITE))
-	_header_panel.add_theme_stylebox_override("panel", _make_tex(RED_FLAT_TEX, 16, 12, 12, false, Color.WHITE))
+	_header_panel.add_theme_stylebox_override("panel", _make_tex(GREEN_FLAT_TEX, 16, 12, 12, false, Color.WHITE))
 	_header_label.add_theme_color_override("font_color", Color.WHITE)
 	_style_btn(_resume_btn, true)
 	_style_btn(_restart_btn, false)

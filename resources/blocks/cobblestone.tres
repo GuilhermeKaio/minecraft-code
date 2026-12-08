@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BlockDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/block_definition.gd" id="1_block_def"]
+
+[resource]
+script = ExtResource("1_block_def")
+id = "cobblestone"
+display_name = "Cobblestone"
+color = Color(0.4, 0.42, 0.46, 1)
+top_highlight = 0.03
+mineable = true
+break_duration = 1.4
+is_solid = true
+is_hazardous = false
+is_fluid = false

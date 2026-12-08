@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://rolu6imddhx5"]
 
 [ext_resource type="Script" uid="uid://bnxeiy82pjs3n" path="res://scripts/miniscript_code_edit.gd" id="1_ms_code_edit"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_chevron_up.png" id="2_chevron_up"]
 
 [node name="FloatingCodePanel" type="PanelContainer" unique_id=111260913]
 custom_minimum_size = Vector2(360, 0)
@@ -19,24 +20,13 @@ theme_override_constants/separation = 12
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="PresetLabel" type="Label" parent="RootVBox/HeaderRow" unique_id=892894720]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "FASE"
-
 [node name="PresetSelect" type="OptionButton" parent="RootVBox/HeaderRow" unique_id=1360214287]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 size_flags_horizontal = 3
+tooltip_text = "Selecionar exemplo de código"
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 13
-
-[node name="LevelSelectButton" type="Button" parent="RootVBox/HeaderRow" unique_id=1302369540]
-custom_minimum_size = Vector2(72, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "TRILHA"
 
 [node name="CodeLangButton" type="Button" parent="RootVBox/HeaderRow" unique_id=1302369541]
 custom_minimum_size = Vector2(46, 32)
@@ -49,21 +39,18 @@ text = "PT"
 [node name="ToggleButton" type="Button" parent="RootVBox/HeaderRow" unique_id=208308455]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
+tooltip_text = "Recolher editor de código"
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 14
-text = "-"
+theme_override_constants/icon_max_width = 18
+icon = ExtResource("2_chevron_up")
+icon_alignment = 1
+expand_icon = true
 
 [node name="BodyContainer" type="VBoxContainer" parent="RootVBox" unique_id=1886166415]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 12
-
-[node name="LevelDescLabel" type="Label" parent="RootVBox/BodyContainer" unique_id=1923353056]
-visible = false
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-autowrap_mode = 3
 
 [node name="CodeEditContainer" type="Control" parent="RootVBox/BodyContainer" unique_id=95640487]
 custom_minimum_size = Vector2(320, 144)
@@ -119,57 +106,6 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 14
 text = "+"
 
-[node name="ActionRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=761127934]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="SpeedRow" type="HBoxContainer" parent="RootVBox/BodyContainer" unique_id=2055206676]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RunButton" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1646366206]
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 14
-text = "▶ Run"
-
-[node name="SpeedBtn0" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1454089370]
-custom_minimum_size = Vector2(56, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "0.5X"
-
-[node name="SpeedBtn1" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=2048594961]
-custom_minimum_size = Vector2(56, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "1X"
-
-[node name="SpeedBtn2" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=374958904]
-custom_minimum_size = Vector2(56, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "2X"
-
-[node name="SpeedBtn3" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=2088128650]
-custom_minimum_size = Vector2(56, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "5X"
-
-[node name="SpeedBtn4" type="Button" parent="RootVBox/BodyContainer/SpeedRow" unique_id=1644980319]
-custom_minimum_size = Vector2(56, 32)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 12
-text = "10X"
-
 [node name="StatusPanel" type="PanelContainer" parent="RootVBox/BodyContainer" unique_id=383219428]
 visible = false
 layout_mode = 2
@@ -190,31 +126,53 @@ theme_override_font_sizes/font_size = 13
 text = "Pronto para executar."
 autowrap_mode = 3
 
-[node name="TelemetryVBox" type="VBoxContainer" parent="RootVBox/BodyContainer" unique_id=1171722469]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TelemetryHeader" type="HBoxContainer" parent="RootVBox/BodyContainer/TelemetryVBox" unique_id=1737601358]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="PosBadge" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/TelemetryHeader" unique_id=1137961520]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "X: 3  Y: 29"
-horizontal_alignment = 2
-
-[node name="ResizeHandle" type="Label" parent="RootVBox/BodyContainer/TelemetryVBox/TelemetryHeader" unique_id=1432763066]
-visible = false
-custom_minimum_size = Vector2(24, 24)
-layout_mode = 2
-size_flags_vertical = 8
-theme_override_font_sizes/font_size = 16
-text = "◢"
-horizontal_alignment = 2
-vertical_alignment = 2
-
 [node name="MinerInfoLabel" type="Label" parent="RootVBox/BodyContainer" unique_id=765432723]
 visible = false
 layout_mode = 2
+
+[node name="SpeedRow" type="HBoxContainer" parent="RootVBox" unique_id=2055206676]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RunButton" type="Button" parent="RootVBox/SpeedRow" unique_id=1646366206]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "▶ Run"
+
+[node name="SpeedBtn0" type="Button" parent="RootVBox/SpeedRow" unique_id=1454089370]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "0.5X"
+
+[node name="SpeedBtn1" type="Button" parent="RootVBox/SpeedRow" unique_id=2048594961]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "1X"
+
+[node name="SpeedBtn2" type="Button" parent="RootVBox/SpeedRow" unique_id=374958904]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "2X"
+
+[node name="SpeedBtn3" type="Button" parent="RootVBox/SpeedRow" unique_id=2088128650]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "5X"
+
+[node name="SpeedBtn4" type="Button" parent="RootVBox/SpeedRow" unique_id=1644980319]
+custom_minimum_size = Vector2(56, 32)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "10X"

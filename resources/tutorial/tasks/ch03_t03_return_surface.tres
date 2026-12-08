@@ -6,54 +6,54 @@
 script = ExtResource("1_task")
 task_id = "ch03_t03_return_surface"
 title = "3. Retornar à Superfície"
-objective_text = "Agora suba de volta até Y ≥ 29 usando 'while', get_pos().y e place_down(\"any\")."
+objective_text = "Agora suba de volta até Y ≥ 28 usando 'while', get_pos().y e place_down(\"any\")."
 keep_previous_code = false
-starter_code = "# Use get_pos().y dentro de um 'while' para subir ate Y >= 29
+starter_code = "# Use get_pos().y dentro de um 'while' para subir ate Y >= 28
 # Dica: place_down(\"any\") usa qualquer bloco disponivel no inventario!
 "
-hints = PackedStringArray("get_pos().y retorna a altura atual (Y) do Miner.", "Enquanto get_pos().y < 29, chame place_down(\"any\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nwhile get_pos().y < 29:\n\tif inspect_up() != \"air\":\n\t\tmine_up()\n\tplace_down(\"any\")")
+hints = PackedStringArray("get_pos().y retorna a altura atual (Y) do Miner.", "Enquanto get_pos().y < 28, chame place_down(\"any\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nwhile get_pos().y < 28:\n\tif inspect_up() != \"air\":\n\t\tmine_up()\n\tplace_down(\"any\")")
 highlighted_commands = PackedStringArray("get_pos().y", "place_down(\"any\")", "inspect_up()", "mine_up()")
 title_pt = "3. Retornar à Superfície"
-objective_text_pt = "Agora suba de volta até Y ≥ 29 usando 'enquanto', obter_pos().y e colocar_baixo(\"qualquer\")."
-starter_code_pt = "# Use obter_pos().y dentro de um 'enquanto' para subir até Y >= 29
+objective_text_pt = "Agora suba de volta até Y ≥ 28 usando 'enquanto', obter_pos().y e colocar_baixo(\"qualquer\")."
+starter_code_pt = "# Use obter_pos().y dentro de um 'enquanto' para subir até Y >= 28
 # Dica: colocar_baixo(\"qualquer\") usa qualquer bloco disponível no inventário!
 "
-hints_pt = PackedStringArray("obter_pos().y retorna a altura atual (Y) do Miner.", "Enquanto obter_pos().y < 29, chame colocar_baixo(\"qualquer\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nenquanto obter_pos().y < 29:\n\tse inspecionar_cima() != \"ar\":\n\t\tminerar_cima()\n\tcolocar_baixo(\"qualquer\")")
+hints_pt = PackedStringArray("obter_pos().y retorna a altura atual (Y) do Miner.", "Enquanto obter_pos().y < 28, chame colocar_baixo(\"qualquer\") para fazer um pilar e subir pelo poço escavado.", "Exemplo de código:\nenquanto obter_pos().y < 28:\n\tse inspecionar_cima() != \"ar\":\n\t\tminerar_cima()\n\tcolocar_baixo(\"qualquer\")")
 highlighted_commands_pt = PackedStringArray("obter_pos().y", "colocar_baixo(\"qualquer\")", "inspecionar_cima()", "minerar_cima()")
 complete_immediately_on_goals = true
 use_revisit_spawn = true
-revisit_spawn_pos = Vector2i(56, 1)
+revisit_spawn_pos = Vector2i(0, 1)
 revisit_world_blocks = {
-Vector2i(56, 1): "air",
-Vector2i(56, 2): "air",
-Vector2i(56, 3): "air",
-Vector2i(56, 4): "air",
-Vector2i(56, 5): "air",
-Vector2i(56, 6): "air",
-Vector2i(56, 7): "air",
-Vector2i(56, 8): "air",
-Vector2i(56, 9): "air",
-Vector2i(56, 10): "air",
-Vector2i(56, 11): "air",
-Vector2i(56, 12): "air",
-Vector2i(56, 13): "air",
-Vector2i(56, 14): "air",
-Vector2i(56, 15): "air",
-Vector2i(56, 16): "air",
-Vector2i(56, 17): "air",
-Vector2i(56, 18): "air",
-Vector2i(56, 19): "air",
-Vector2i(56, 20): "air",
-Vector2i(56, 21): "air",
-Vector2i(56, 22): "air",
-Vector2i(56, 23): "air",
-Vector2i(56, 24): "air",
-Vector2i(56, 25): "air",
-Vector2i(56, 26): "air",
-Vector2i(56, 27): "air",
-Vector2i(56, 28): "air"
+Vector2i(0, 1): "air",
+Vector2i(0, 2): "air",
+Vector2i(0, 3): "air",
+Vector2i(0, 4): "air",
+Vector2i(0, 5): "air",
+Vector2i(0, 6): "air",
+Vector2i(0, 7): "air",
+Vector2i(0, 8): "air",
+Vector2i(0, 9): "air",
+Vector2i(0, 10): "air",
+Vector2i(0, 11): "air",
+Vector2i(0, 12): "air",
+Vector2i(0, 13): "air",
+Vector2i(0, 14): "air",
+Vector2i(0, 15): "air",
+Vector2i(0, 16): "air",
+Vector2i(0, 17): "air",
+Vector2i(0, 18): "air",
+Vector2i(0, 19): "air",
+Vector2i(0, 20): "air",
+Vector2i(0, 21): "air",
+Vector2i(0, 22): "air",
+Vector2i(0, 23): "air",
+Vector2i(0, 24): "air",
+Vector2i(0, 25): "air",
+Vector2i(0, 26): "air",
+Vector2i(0, 27): "air",
+Vector2i(1, 28): "air"
 }
 require_min_y = true
-target_min_y = 29
+target_min_y = 28
 required_constructs = Array[String](["while"])
 required_commands = Array[String](["get_pos", "place_down"])

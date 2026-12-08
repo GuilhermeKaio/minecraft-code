@@ -13,14 +13,6 @@ thickness = 2
 vertical = true
 
 [node name="CameraToolbar" type="PanelContainer" unique_id=1448811011]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -24.0
-offset_right = 24.0
-offset_bottom = -24.0
-grow_vertical = 0
 
 [node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=1400048993]
 layout_mode = 2

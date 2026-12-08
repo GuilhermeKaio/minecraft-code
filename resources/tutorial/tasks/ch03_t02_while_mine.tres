@@ -34,9 +34,9 @@ hints_pt = PackedStringArray("Dentro do loop 'enquanto', você já está verific
 highlighted_commands_pt = PackedStringArray("enquanto cond:", "inspecionar_baixo()", "minerar_baixo()", "inspecionar_esquerda()")
 complete_immediately_on_goals = true
 use_revisit_spawn = true
-revisit_spawn_pos = Vector2i(56, 29)
+revisit_spawn_pos = Vector2i(0, 28)
 revisit_world_blocks = {
-Vector2i(57, 29): "air"
+Vector2i(1, 28): "air"
 }
 require_max_y = true
 target_max_y = 2

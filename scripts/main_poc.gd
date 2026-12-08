@@ -22,6 +22,11 @@ const YELLOW_ROUND_FLAT_TEX: Texture2D = preload("res://assets/ui/yellow/button_
 const YELLOW_ROUND_FLAT_PRESSED_TEX: Texture2D = preload("res://assets/ui/yellow/button_round_flat.png")
 const ICON_LOCKED: Texture2D = preload("res://assets/ui/icons/icon_locked.png")
 const ICON_UNLOCKED: Texture2D = preload("res://assets/ui/icons/icon_unlocked.png")
+const ICON_CHECK: Texture2D = preload("res://assets/ui/icons/icon_check.png")
+const ICON_PLAY: Texture2D = preload("res://assets/ui/icons/icon_play.png")
+const ICON_LOCK_CLOSED: Texture2D = preload("res://assets/ui/icons/icon_lock_closed.png")
+const ICON_CHEVRON_UP: Texture2D = preload("res://assets/ui/icons/icon_chevron_up.png")
+const ICON_CHEVRON_DOWN: Texture2D = preload("res://assets/ui/icons/icon_chevron_down.png")
 const CHAPTER_CARD_SCENE: PackedScene = preload("res://scenes/ui/tutorial_chapter_card.tscn")
 
 @export var tutorial_sequence: TutorialSequence
@@ -55,14 +60,13 @@ const SPEED_PRESET_LABELS: Array[String] = ["0.5X", "1X", "2X", "5X", "10X"]
 var _body_container: VBoxContainer
 var _toggle_btn: Button
 var _preset_select: OptionButton
-var _preset_label: Label
-var _chapters_btn: Button
 var _code_lang_btn: Button
 var _tutorial_panel: TutorialTaskPanel
 var _world_markers: TutorialWorldMarkers
 var _chapter_modal_overlay: Control
 var _chapter_modal_backdrop: ColorRect
 var _chapter_modal_panel: PanelContainer
+var _chapter_modal_title_icon: TextureRect
 var _chapter_modal_title: Label
 var _chapter_modal_subtitle: Label
 var _chapter_modal_progress: Label
@@ -95,7 +99,11 @@ var _status_panel: PanelContainer
 var _status_badge: Label
 var _status_label: Label
 var _miner_info_label: Label
-var _pos_badge: Label
+var _coords_panel: PanelContainer
+var _coords_x_label: Label
+var _coords_x_value: Label
+var _coords_y_label: Label
+var _coords_y_value: Label
 var _inventory_btn: Button
 var _inventory_popup: InventoryPopup
 var _brush_select: OptionButton
@@ -109,7 +117,6 @@ var _ore_tuner_panel: OreTunerPanel
 var _syncing_terrain_ui: bool = false
 var _section_labels: Array[Label] = []
 var _hint_label: Label
-var _resize_handle: Label
 var _hover_tooltip: PanelContainer
 var _tooltip_swatch: ColorRect
 var _tooltip_name: Label
@@ -139,7 +146,6 @@ var _current_task_passed: bool = false
 var _completed_mid_run: bool = false
 var _terrain_presets: Array[TerrainConfig] = []
 var _active_terrain_preset_idx: int = 0
-var _level_desc_label: Label
 
 # Floating window drag & resize state
 const MIN_PANEL_SIZE: Vector2 = Vector2(360, 384)
@@ -204,32 +210,32 @@ const PRESET_SCRIPTS: Array[Dictionary] = [
 		"title": "Minerar para Baixo",
 		"code": """while(true):
 	var bloco_direita = inspect_right()
-	if bloco_direita not in ["grass", "stone", "dirt", "air", "bedrock"]:
+	if bloco_direita not in ["grass", "stone", "cobblestone", "obsidian", "dirt", "air", "bedrock", "water", "lava"]:
 		print("Encontrou a direita:", bloco_direita)
 		mine_right()
 	var bloco_esquerda = inspect_left()
-	if bloco_esquerda not in ["grass", "stone", "dirt", "air", "bedrock"]:
+	if bloco_esquerda not in ["grass", "stone", "cobblestone", "obsidian", "dirt", "air", "bedrock", "water", "lava"]:
 		print("Encontrou a esquerda:", bloco_esquerda)
 		mine_left()
 	baixo = inspect_down()
 	print("Bloco abaixo:", baixo)
-	if baixo != "bedrock":
+	if baixo != "bedrock" and baixo != "lava":
 		mine_down()
 	else:
 		break
 """,
 		"code_pt": """enquanto(verdadeiro):
 	var bloco_direita = inspecionar_direita()
-	se bloco_direita nao em ["grama", "pedra", "terra", "ar", "bedrock"]:
+	se bloco_direita nao em ["grama", "pedra", "pedregulho", "obsidiana", "terra", "ar", "bedrock", "agua", "lava"]:
 		imprimir("Encontrou a direita:", bloco_direita)
 		minerar_direita()
 	var bloco_esquerda = inspecionar_esquerda()
-	se bloco_esquerda nao em ["grama", "pedra", "terra", "ar", "bedrock"]:
+	se bloco_esquerda nao em ["grama", "pedra", "pedregulho", "obsidiana", "terra", "ar", "bedrock", "agua", "lava"]:
 		imprimir("Encontrou a esquerda:", bloco_esquerda)
 		minerar_esquerda()
 	baixo = inspecionar_baixo()
 	imprimir("Bloco abaixo:", baixo)
-	se baixo != "bedrock":
+	se baixo != "bedrock" e baixo != "lava":
 		minerar_baixo()
 	senao:
 		parar
@@ -237,7 +243,7 @@ const PRESET_SCRIPTS: Array[Dictionary] = [
 	},
 	{
 		"title": "Minerar padrão",
-		"code": """unwanted_ores = ["grass", "stone", "dirt", "air", "bedrock"]
+		"code": """unwanted_ores = ["grass", "stone", "cobblestone", "obsidian", "dirt", "air", "bedrock", "water", "lava"]
 
 def mine_ores():
 	block_left = inspect_left()
@@ -256,18 +262,18 @@ def mine_ores():
 
 while(true):
 	baixo = inspect_down()
-	if baixo != "bedrock":
+	if baixo != "bedrock" and baixo != "lava":
 		mine_down()
 		mine_ores()
-		if inspect_right() not in ["air", "bedrock"]:
+		if inspect_right() not in ["air", "bedrock", "water", "lava"]:
 			mine_right()
-		if inspect_right() == "air":
+		if inspect_right() in ["air", "water"]:
 			move_right()
 		mine_ores()
 	else:
 		break
 """,
-		"code_pt": """unwanted_ores = ["grama", "pedra", "terra", "ar", "bedrock"]
+		"code_pt": """unwanted_ores = ["grama", "pedra", "pedregulho", "obsidiana", "terra", "ar", "bedrock", "agua", "lava"]
 
 funcao minerar_minerios():
 	bloco_esq = inspecionar_esquerda()
@@ -286,12 +292,12 @@ funcao minerar_minerios():
 
 enquanto(verdadeiro):
 	baixo = inspecionar_baixo()
-	se baixo != "bedrock":
+	se baixo != "bedrock" e baixo != "lava":
 		minerar_baixo()
 		minerar_minerios()
-		se inspecionar_direita() nao em ["ar", "bedrock"]:
+		se inspecionar_direita() nao em ["ar", "bedrock", "agua", "lava"]:
 			minerar_direita()
-		se inspecionar_direita() == "ar":
+		se inspecionar_direita() em ["ar", "agua"]:
 			mover_direita()
 		minerar_minerios()
 	senao:
@@ -337,6 +343,10 @@ imprimir("Chegou na superfície em:", obter_pos())
 while(true):
 	if move_right():
 		continue
+	if inspect_right() in ["wood"]:
+		mine_right()
+		move_right()
+		continue
 	if inspect_up() not in ["air", "bedrock"]:
 		mine_up()
 	if place_down("any"):
@@ -349,6 +359,10 @@ while(true):
 		"code_pt": """# Anda infinitamente para a direita para testar a geração de chunks
 enquanto(verdadeiro):
 	se mover_direita():
+		continuar
+	se inspecionar_direita() em ["madeira"]:
+		minerar_direita()
+		mover_direita()
 		continuar
 	se inspecionar_cima() nao em ["ar", "bedrock"]:
 		minerar_cima()
@@ -472,15 +486,18 @@ func _setup_environment() -> void:
 func _setup_world_and_miner() -> void:
 	world = VoxelWorld.new()
 	world.name = "VoxelWorld"
+	world.fluid_speed_multiplier = SPEED_PRESET_VALUES[_active_speed_idx]
 	add_child(world)
 	world.origin_shifted.connect(_on_world_origin_shifted)
 	world.chunks_changed.connect(_on_world_chunks_changed)
+	world.world_changed.connect(_on_world_changed)
 
 	miner = MinerAgent.new()
 	miner.name = "MinerAgent"
 	miner.world = world
 	add_child(miner)
 	miner.state_changed.connect(_update_miner_info)
+	miner.hazard_hit.connect(_on_miner_hazard_hit)
 
 	_world_markers = TutorialWorldMarkers.new()
 	_world_markers.name = "TutorialWorldMarkers"
@@ -578,17 +595,11 @@ func _setup_ui() -> void:
 	_floating_panel.gui_input.connect(_on_floating_panel_gui_input)
 
 	var header_row := _floating_panel.get_node("RootVBox/HeaderRow") as HBoxContainer
-	var preset_lbl := header_row.get_node("PresetLabel") as Label
-	_preset_label = preset_lbl
 
 	_preset_select = header_row.get_node("PresetSelect") as OptionButton
 	_preset_select.add_theme_icon_override("arrow", ImageTexture.new())
 	_preset_select.item_selected.connect(_on_preset_selected)
 	_attach_tactile_feedback(_preset_select)
-
-	_chapters_btn = header_row.get_node("LevelSelectButton") as Button
-	_chapters_btn.pressed.connect(_open_chapter_modal)
-	_attach_tactile_feedback(_chapters_btn)
 
 	_code_lang_btn = header_row.get_node_or_null("CodeLangButton") as Button
 	if _code_lang_btn:
@@ -601,8 +612,6 @@ func _setup_ui() -> void:
 	_attach_tactile_feedback(_toggle_btn)
 
 	_body_container = _floating_panel.get_node("RootVBox/BodyContainer") as VBoxContainer
-
-	_level_desc_label = _body_container.get_node("LevelDescLabel") as Label
 
 	_code_edit = _body_container.get_node("CodeEditContainer/CodeEdit") as MiniScriptCodeEdit
 	_code_edit.set_code_language(_code_language)
@@ -626,13 +635,14 @@ func _setup_ui() -> void:
 	_attach_tactile_feedback(_font_plus_btn)
 	_change_editor_font_size(0)
 
-	_run_btn = _body_container.get_node("SpeedRow/RunButton") as Button
+	var speed_row := _floating_panel.get_node("RootVBox/SpeedRow") as HBoxContainer
+	_run_btn = speed_row.get_node("RunButton") as Button
 	_run_btn.pressed.connect(_on_run_pressed)
 	_attach_tactile_feedback(_run_btn)
 
 	_speed_btns.clear()
 	for i in range(SPEED_PRESET_LABELS.size()):
-		var sbtn := _body_container.get_node("SpeedRow/SpeedBtn%d" % i) as Button
+		var sbtn := speed_row.get_node("SpeedBtn%d" % i) as Button
 		var speed_idx: int = i
 		sbtn.pressed.connect(func() -> void:
 			_on_speed_preset_pressed(speed_idx)
@@ -644,17 +654,20 @@ func _setup_ui() -> void:
 	_status_badge = _status_panel.get_node("StatusRow/StatusBadge") as Label
 	_status_label = _status_panel.get_node("StatusRow/StatusLabel") as Label
 
-	_pos_badge = _body_container.get_node("TelemetryVBox/TelemetryHeader/PosBadge") as Label
-	_resize_handle = _body_container.get_node("TelemetryVBox/TelemetryHeader/ResizeHandle") as Label
-	_resize_handle.gui_input.connect(_on_resize_grip_gui_input)
 	_miner_info_label = _body_container.get_node("MinerInfoLabel") as Label
+
+	_coords_panel = _ui_root.get_node("CoordinatesPanel") as PanelContainer
+	_coords_x_label = _coords_panel.get_node("HBoxContainer/XGroup/XLabel") as Label
+	_coords_x_value = _coords_panel.get_node("HBoxContainer/XGroup/XValue") as Label
+	_coords_y_label = _coords_panel.get_node("HBoxContainer/YGroup/YLabel") as Label
+	_coords_y_value = _coords_panel.get_node("HBoxContainer/YGroup/YValue") as Label
 
 	# 2. Top-Right Sandbox World Toolbar (instanced from res://scenes/ui/sandbox_toolbar.tscn)
 	_sandbox_panel = _ui_root.get_node("SandboxToolbar") as PanelContainer
 	var brush_lbl := _sandbox_panel.get_node("VBoxContainer/TopRow/BrushLabel") as Label
 	_brush_select = _sandbox_panel.get_node("VBoxContainer/TopRow/BrushSelect") as OptionButton
 	_brush_select.clear()
-	for bt: String in ["stone", "dirt", "grass", "wood", "iron", "gold", "diamond"]:
+	for bt: String in ["stone", "cobblestone", "dirt", "grass", "wood", "leaves", "obsidian", "iron", "gold", "diamond", "water", "lava"]:
 		_brush_select.add_item(bt)
 	_brush_select.item_selected.connect(func(idx: int) -> void:
 		_selected_brush_block = _brush_select.get_item_text(idx)
@@ -693,7 +706,7 @@ func _setup_ui() -> void:
 	_hint_label = _sandbox_panel.get_node("VBoxContainer/HintLabel") as Label
 
 	# 3. Bottom-Left Camera Toolbar (instanced from res://scenes/ui/camera_toolbar.tscn)
-	_camera_panel = _ui_root.get_node("CameraToolbar") as PanelContainer
+	_camera_panel = _ui_root.get_node("BottomLeftBar/CameraToolbar") as PanelContainer
 	_camera_icon = _camera_panel.get_node_or_null("HBoxContainer/CameraIcon") as TextureRect
 	_lock_miner_btn = _camera_panel.get_node("HBoxContainer/LockMinerBtn") as Button
 	_lock_miner_btn.pressed.connect(_on_toggle_lock_miner)
@@ -713,7 +726,7 @@ func _setup_ui() -> void:
 	_inventory_btn.pressed.connect(_on_toggle_inventory_popup)
 	_attach_tactile_feedback(_inventory_btn)
 
-	_inventory_popup = _ui_root.get_node_or_null("InventoryPopup") as InventoryPopup
+	_inventory_popup = _ui_root.get_node_or_null("BottomLeftBar/InventoryPopup") as InventoryPopup
 
 	# 4. Block Hover Tooltip (instanced from res://scenes/ui/block_hover_tooltip.tscn)
 	_hover_tooltip = _ui_root.get_node("BlockHoverTooltip") as PanelContainer
@@ -742,7 +755,8 @@ func _setup_ui() -> void:
 			_close_chapter_modal()
 	)
 	_chapter_modal_panel = _chapter_modal_overlay.get_node("CenterContainer/ModalPanel") as PanelContainer
-	_chapter_modal_title = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleLabel") as Label
+	_chapter_modal_title_icon = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleRow/TitleIcon") as TextureRect
+	_chapter_modal_title = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/TitleRow/TitleLabel") as Label
 	_chapter_modal_subtitle = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/TitleVBox/SubtitleLabel") as Label
 	_chapter_modal_progress = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ProgressLabel") as Label
 	_chapter_modal_reset_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/ResetProgressButton") as Button
@@ -751,7 +765,7 @@ func _setup_ui() -> void:
 	_chapter_modal_close_btn = _chapter_modal_panel.get_node("ModalVBox/HeaderRow/CloseButton") as Button
 	_chapter_modal_close_btn.pressed.connect(_close_chapter_modal)
 	_attach_tactile_feedback(_chapter_modal_close_btn)
-	_chapter_modal_grid = _chapter_modal_panel.get_node("ModalVBox/ScrollContainer/ChapterGrid") as GridContainer
+	_chapter_modal_grid = _chapter_modal_panel.get_node("ModalVBox/ChapterGrid") as GridContainer
 
 	# 7. Chapter Complete Popup (instanced from res://scenes/ui/chapter_complete_popup.tscn)
 	_setup_chapter_complete_popup()
@@ -778,7 +792,7 @@ func _setup_ui() -> void:
 				_pause_menu.open_pause()
 		)
 
-	_section_labels = [preset_lbl, _level_desc_label, _resize_handle, brush_lbl, terrain_preset_lbl, layers_lbl, seed_lbl]
+	_section_labels = [brush_lbl, terrain_preset_lbl, layers_lbl, seed_lbl, _coords_x_label, _coords_y_label]
 	_configure_mode_ui()
 
 
@@ -791,12 +805,7 @@ func _configure_mode_ui() -> void:
 			_sandbox_panel.visible = true
 		if _tutorial_panel:
 			_tutorial_panel.visible = false
-		if _chapters_btn:
-			_chapters_btn.visible = false
-		if _level_desc_label:
-			_level_desc_label.visible = true
-		if _preset_label:
-			_preset_label.text = "EXEMPLO"
+		_preset_select.tooltip_text = "Selecionar exemplo de código"
 		_preset_select.add_item("Livre (em branco)")
 		for preset: Dictionary in PRESET_SCRIPTS:
 			_preset_select.add_item(String(preset.get("title", "Exemplo")))
@@ -809,13 +818,7 @@ func _configure_mode_ui() -> void:
 			_sandbox_panel.visible = false
 		if _tutorial_panel:
 			_tutorial_panel.visible = true
-		if _chapters_btn:
-			_chapters_btn.visible = true
-			_chapters_btn.text = "TRILHA"
-		if _level_desc_label:
-			_level_desc_label.visible = false
-		if _preset_label:
-			_preset_label.text = "ETAPA"
+		_preset_select.tooltip_text = "Selecionar etapa da fase atual"
 		if _pause_menu:
 			_pause_menu.set_restart_button_text("Reiniciar capítulo")
 
@@ -967,16 +970,27 @@ func _apply_theme() -> void:
 		var ft_example_box := _make_box(p["surface_bg"], p["border"], 1, 6, 10, 6)
 		_function_tooltip.apply_theme_styles(p, ft_panel_box, ft_example_box, _font_mono, _font_label)
 
-	_pos_badge.add_theme_color_override("font_color", p["accent"])
+	if _coords_panel:
+		_coords_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(16, 12, 16))
+	if _coords_x_label and _font_label:
+		_coords_x_label.add_theme_font_override("font", _font_label)
+	if _coords_y_label and _font_label:
+		_coords_y_label.add_theme_font_override("font", _font_label)
+	if _coords_x_value:
+		if _font_mono:
+			_coords_x_value.add_theme_font_override("font", _font_mono)
+		_coords_x_value.add_theme_color_override("font_color", p["accent"])
+	if _coords_y_value:
+		if _font_mono:
+			_coords_y_value.add_theme_font_override("font", _font_mono)
+		_coords_y_value.add_theme_color_override("font_color", p["accent"])
 	_hint_label.add_theme_color_override("font_color", p["text_secondary"])
 
 	for lbl: Label in _section_labels:
 		lbl.add_theme_color_override("font_color", p["text_secondary"])
 
-	_style_button(_toggle_btn, false, false)
+	_update_collapse_button_visual()
 	_style_button(_preset_select, false, false)
-	if _chapters_btn:
-		_style_button(_chapters_btn, false, false)
 	if _code_lang_btn:
 		_style_button(_code_lang_btn, false, false)
 	if _tutorial_panel:
@@ -1033,8 +1047,8 @@ func _apply_theme() -> void:
 	if _inventory_btn:
 		_style_button(_inventory_btn, _inventory_popup != null and _inventory_popup.visible, false)
 	if _inventory_popup:
-		var inv_panel_box := _make_kenney_panel_box(14, 12, 16)
-		var inv_slot_box := _make_tex_box(GREY_LINE_TEX, 4, 4, 4, false, Color(0.95, 0.97, 0.98, 1.0))
+		var inv_panel_box := _make_kenney_panel_box(12, 10, 14)
+		var inv_slot_box := _make_tex_box(GREY_LINE_TEX, 3, 3, 3, false, Color(0.95, 0.97, 0.98, 1.0))
 		_inventory_popup.apply_theme_styles(p, inv_panel_box, inv_slot_box, _font_heading, _font_label)
 	_update_speed_buttons_style()
 
@@ -1169,6 +1183,8 @@ func _style_chapter_modal_ui() -> void:
 	var p: Dictionary = _get_palette()
 	_chapter_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.68) if _is_dark_mode else Color(0.08, 0.10, 0.10, 0.48)
 	_chapter_modal_panel.add_theme_stylebox_override("panel", _make_kenney_panel_box(24, 24, 28))
+	if _chapter_modal_title_icon:
+		_chapter_modal_title_icon.self_modulate = p["text_primary"]
 	_chapter_modal_title.add_theme_color_override("font_color", p["text_primary"])
 	_chapter_modal_subtitle.add_theme_color_override("font_color", p["text_secondary"])
 	_chapter_modal_progress.add_theme_color_override("font_color", p["accent"])
@@ -1206,16 +1222,24 @@ func _rebuild_chapter_modal_cards() -> void:
 		idx_lbl.text = "CAPÍTULO %02d" % (i + 1)
 		idx_lbl.add_theme_color_override("font_color", p["accent"] if is_current else p["text_secondary"])
 
-		var status_lbl := card.get_node("VBoxContainer/TopRow/StatusLabel") as Label
+		var status_icon := card.get_node("VBoxContainer/TopRow/StatusRow/StatusIcon") as TextureRect
+		var status_lbl := card.get_node("VBoxContainer/TopRow/StatusRow/StatusLabel") as Label
 		if ch_done:
-			status_lbl.text = "CONCLUÍDO ✓"
+			status_lbl.text = "CONCLUÍDO"
 			status_lbl.add_theme_color_override("font_color", p["accent"])
+			status_icon.texture = ICON_CHECK
+			status_icon.self_modulate = p["accent"]
+			status_icon.visible = true
 		elif unlocked:
 			status_lbl.text = "%d / %d TAREFAS" % [done_in_ch, ch.get_task_count()]
 			status_lbl.add_theme_color_override("font_color", p["warning"])
+			status_icon.visible = false
 		else:
 			status_lbl.text = "BLOQUEADO"
 			status_lbl.add_theme_color_override("font_color", p["text_secondary"])
+			status_icon.texture = ICON_LOCK_CLOSED
+			status_icon.self_modulate = p["text_secondary"]
+			status_icon.visible = true
 
 		var title_lbl := card.get_node("VBoxContainer/TitleLabel") as Label
 		title_lbl.text = ch.title
@@ -1237,8 +1261,11 @@ func _rebuild_chapter_modal_cards() -> void:
 			var task_btn := Button.new()
 			task_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			task_btn.add_theme_font_size_override("font_size", 11)
-			var prefix: String = "✓ " if t_done else ("▶ " if t_unlocked else "🔒 ")
-			task_btn.text = prefix + t.get_title(_code_language)
+			task_btn.text = t.get_title(_code_language)
+			task_btn.icon = ICON_CHECK if t_done else (ICON_PLAY if t_unlocked else ICON_LOCK_CLOSED)
+			task_btn.expand_icon = true
+			task_btn.add_theme_constant_override("icon_max_width", 14)
+			task_btn.add_theme_constant_override("h_separation", 7)
 			task_btn.disabled = not t_unlocked
 			_style_button(task_btn, t_active, false)
 			var cap_idx: int = i
@@ -1257,6 +1284,7 @@ func _rebuild_chapter_modal_cards() -> void:
 
 		var play_btn := card.get_node("VBoxContainer/PlayButton") as Button
 		play_btn.disabled = not unlocked
+		play_btn.icon = ICON_PLAY if unlocked else null
 		if not unlocked:
 			play_btn.text = "CONCLUA O CAPÍTULO ANTERIOR"
 		elif is_current:
@@ -1283,6 +1311,8 @@ func _rebuild_chapter_modal_cards() -> void:
 
 	if _chapter_modal_progress:
 		_chapter_modal_progress.text = "%d / %d TAREFAS CONCLUÍDAS" % [total_done, total_tasks]
+	if _chapter_modal_panel:
+		_chapter_modal_panel.reset_size()
 
 
 func _apply_code_edit_styles() -> void:
@@ -1331,7 +1361,7 @@ func _create_syntax_highlighter() -> CodeHighlighter:
 		"move_left", "move_right", "jump",
 		"mine_left", "mine_right", "mine_up", "mine_down",
 		"place_left", "place_right", "place_up", "place_down",
-		"inspect_left", "inspect_right", "inspect_up", "inspect_down",
+		"inspect_left", "inspect_right", "inspect_up", "inspect_down", "inspect_here",
 		"get_pos", "get_inventory", "print", "range", "len", "str", "int", "abs"
 	])
 
@@ -1400,8 +1430,6 @@ func _load_preset(index: int) -> void:
 		var key: String = "code_pt" if (_code_language == MiniScriptLanguage.CodeLanguage.PT and preset.has("code_pt")) else "code"
 		_code_edit.text = String(preset.get(key, ""))
 	_last_auto_loaded_code = _code_edit.text
-	if _level_desc_label:
-		_level_desc_label.text = "Modo Criativo — Edite blocos clicando no mundo e programe livremente."
 	_apply_code_edit_styles()
 	_set_status("READY", "Modo Criativo pronto.", _get_palette()["text_primary"], false)
 	_update_miner_info()
@@ -1523,11 +1551,19 @@ func _start_chapter(chapter_idx: int, task_idx: int = 0) -> void:
 
 	var resolved_spawn: Vector2i = world.get_spawn_pos() if world else chapter.spawn_pos
 	var task: TutorialTask = chapter.get_task(safe_task_idx)
-	if safe_task_idx > 0 and task != null and task.use_revisit_spawn and not chapter.use_procedural_terrain:
+	if safe_task_idx > 0 and task != null and task.use_revisit_spawn:
 		if world:
 			for pos_key: Variant in task.revisit_world_blocks.keys():
 				if pos_key is Vector2i:
-					world.set_block(pos_key as Vector2i, str(task.revisit_world_blocks[pos_key]), false)
+					var rpos: Vector2i = pos_key as Vector2i
+					var rbtype: String = str(task.revisit_world_blocks[pos_key])
+					if rbtype == "air":
+						var tid: String = world.get_tree_id_at_trunk(rpos)
+						if tid != "":
+							world.clear_tree_instant(tid)
+					world.set_block(rpos, rbtype, false)
+			if not task.revisit_world_blocks.is_empty():
+				world.world_changed.emit()
 		resolved_spawn = task.revisit_spawn_pos
 
 	if miner:
@@ -1723,25 +1759,14 @@ func _on_toggle_inventory_popup() -> void:
 	_inventory_popup.set_popup_open(next_open)
 	if _inventory_btn:
 		_style_button(_inventory_btn, next_open, false)
-	if next_open:
-		_reposition_inventory_popup.call_deferred()
-
-
-func _reposition_inventory_popup() -> void:
-	if _inventory_popup == null or not _inventory_popup.visible or _camera_panel == null:
-		return
-	_inventory_popup.reset_size()
-	var vp_size: Vector2 = get_viewport().get_visible_rect().size
-	var pop_size: Vector2 = _inventory_popup.size
-	var px: float = clampf(_camera_panel.global_position.x, 16.0, maxf(16.0, vp_size.x - pop_size.x - 16.0))
-	var py: float = clampf(_camera_panel.global_position.y - pop_size.y - 8.0, 16.0, maxf(16.0, vp_size.y - pop_size.y - 16.0))
-	_inventory_popup.position = Vector2(px, py)
 
 
 func _on_speed_preset_pressed(index: int) -> void:
 	if index >= 0 and index < SPEED_PRESET_VALUES.size() and miner:
 		_active_speed_idx = index
 		miner.step_duration = MinerAgent.BASE_STEP_DURATION / SPEED_PRESET_VALUES[index]
+		if world:
+			world.fluid_speed_multiplier = SPEED_PRESET_VALUES[index]
 		_update_speed_buttons_style()
 
 
@@ -1751,18 +1776,33 @@ func _update_speed_buttons_style() -> void:
 
 
 func _on_toggle_collapse() -> void:
-	if not _is_collapsed:
+	_set_collapsed(not _is_collapsed)
+
+
+func _set_collapsed(collapsed: bool) -> void:
+	if _floating_panel == null or _body_container == null or _is_collapsed == collapsed:
+		return
+	if collapsed:
 		_expanded_panel_size = _floating_panel.size
 		_is_collapsed = true
 		_body_container.visible = false
-		_toggle_btn.text = "+"
-		_floating_panel.size = Vector2(_expanded_panel_size.x, 0)
+		_update_collapse_button_visual()
 		_floating_panel.reset_size()
+		_floating_panel.size = Vector2(_expanded_panel_size.x, _floating_panel.size.y)
 	else:
 		_is_collapsed = false
 		_body_container.visible = true
-		_toggle_btn.text = "-"
+		_update_collapse_button_visual()
 		_floating_panel.size = _expanded_panel_size
+
+
+func _update_collapse_button_visual() -> void:
+	if _toggle_btn == null:
+		return
+	_toggle_btn.text = ""
+	_toggle_btn.icon = ICON_CHEVRON_DOWN if _is_collapsed else ICON_CHEVRON_UP
+	_toggle_btn.tooltip_text = "Expandir editor de código" if _is_collapsed else "Recolher editor de código"
+	_style_button(_toggle_btn, false, false)
 
 
 func _on_header_drag_gui_input(event: InputEvent) -> void:
@@ -1776,22 +1816,6 @@ func _on_header_drag_gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _is_dragging_panel:
 		var mm := event as InputEventMouseMotion
 		_floating_panel.position = _clamp_panel_pos(mm.global_position - _panel_drag_offset)
-		get_viewport().set_input_as_handled()
-
-
-func _on_resize_grip_gui_input(event: InputEvent) -> void:
-	if _is_collapsed:
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_resize_mode = 3 if mb.pressed else 0
-			_resize_start_mouse = mb.global_position
-			_resize_start_size = _floating_panel.size
-			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _resize_mode != 0:
-		var mm := event as InputEventMouseMotion
-		_apply_panel_resize(mm.global_position)
 		get_viewport().set_input_as_handled()
 
 
@@ -1873,6 +1897,8 @@ func _on_run_pressed() -> void:
 
 	_code_edit.release_focus()
 	_on_code_symbol_hover_ended()
+	if miner != null:
+		miner.check_environmental_hazards()
 	if not _is_creative_mode and _task_attempt_dirty:
 		_restore_task_checkpoint(_current_task_idx)
 		_task_start_context = {
@@ -2250,6 +2276,8 @@ func _scroll_code_edit_to_line(line_idx: int) -> void:
 
 
 func _set_status(badge_txt: String, text: String, col: Color, is_error: bool = false) -> void:
+	if is_error and _is_collapsed:
+		_set_collapsed(false)
 	_has_error_state = is_error
 	_apply_code_edit_styles()
 	_apply_status_box_style()
@@ -2264,12 +2292,14 @@ func _set_status(badge_txt: String, text: String, col: Color, is_error: bool = f
 func _update_miner_info() -> void:
 	if miner == null:
 		return
-	if _pos_badge:
-		_pos_badge.text = "X: %d   Y: %d" % [miner.grid_pos.x, miner.grid_pos.y]
+	if _coords_x_value:
+		_coords_x_value.text = str(miner.grid_pos.x)
+	if _coords_y_value:
+		_coords_y_value.text = str(miner.grid_pos.y)
 
 	var inv_parts: PackedStringArray = PackedStringArray()
 	var gained_item: bool = false
-	for k: String in ["grass", "dirt", "stone", "wood", "iron", "gold", "diamond"]:
+	for k: String in ["grass", "dirt", "stone", "cobblestone", "wood", "leaves", "obsidian", "iron", "gold", "diamond"]:
 		var count: int = int(miner.inventory.get(k, 0))
 		var prev_count: int = int(_prev_inventory.get(k, 0))
 		if count > prev_count:
@@ -2282,8 +2312,6 @@ func _update_miner_info() -> void:
 
 	if _inventory_popup != null:
 		_inventory_popup.update_inventory(miner.inventory, world)
-		if _inventory_popup.visible:
-			_reposition_inventory_popup.call_deferred()
 
 	if gained_item and _inventory_btn != null and (_inventory_popup == null or not _inventory_popup.visible):
 		_inventory_btn.pivot_offset = _inventory_btn.size * 0.5
@@ -2409,9 +2437,19 @@ func _unhandled_input(event: InputEvent) -> void:
 						var existing: String = world.get_block(click_grid)
 						if existing == "air":
 							world.set_block(click_grid, _selected_brush_block)
+						elif world.is_block_type_fluid(existing):
+							if _selected_brush_block == existing and world.is_fluid_source(click_grid):
+								world.set_block(click_grid, "air")
+							else:
+								world.set_block(click_grid, _selected_brush_block)
+							if not _is_running:
+								miner.apply_gravity()
 						elif existing != "bedrock":
+							var tree_id: String = world.get_tree_id_at_trunk(click_grid) if existing == "wood" else ""
 							world.set_block(click_grid, "air")
 							world.spawn_break_particles(click_grid, existing)
+							if tree_id != "":
+								world.fell_tree(tree_id, click_grid)
 							if not _is_running:
 								miner.apply_gravity()
 						_update_miner_info()
@@ -2436,17 +2474,31 @@ func _select_brush_block(block_type: String) -> void:
 	_set_status("PICK", "Bloco copiado para o pincel: " + block_type.to_upper(), _get_palette()["accent"], false)
 
 
+func _on_world_changed() -> void:
+	if miner != null:
+		miner.check_environmental_hazards()
+
+
+func _on_miner_hazard_hit(hazard_type: String, pos: Vector2i) -> void:
+	if not _is_running and hazard_type == "lava":
+		_set_status("PERIGO", "O Minerador entrou na lava em (%d, %d)!" % [pos.x, pos.y], _get_palette()["danger"], true)
+
+
 func _update_hover_tooltip(grid_pos: Vector2i, mouse_pos: Vector2) -> void:
 	if _hover_tooltip == null or world == null:
 		return
 	var btype: String = world.get_block(grid_pos)
 	var p: Dictionary = _get_palette()
-	var swatch_col: Color = VoxelWorld.BLOCK_COLORS.get(btype, p["border_strong"])
+	var swatch_col: Color = world.get_block_color(btype)
 	if btype == "air":
 		swatch_col = Color("#78A7FF")
 
 	_tooltip_swatch.color = swatch_col
-	_tooltip_name.text = btype.to_upper()
+	if world.is_block_type_fluid(btype):
+		var fluid_tag: String = "FONTE" if world.is_fluid_source(grid_pos) else ("NV %d" % world.get_fluid_level(grid_pos))
+		_tooltip_name.text = "%s (%s)" % [btype.to_upper(), fluid_tag]
+	else:
+		_tooltip_name.text = btype.to_upper()
 	_tooltip_coords.text = "X:%d  Y:%d" % [grid_pos.x, grid_pos.y]
 	_hover_tooltip.add_theme_stylebox_override("panel", _make_kenney_panel_box(12, 8, 12))
 	_hover_tooltip.visible = true

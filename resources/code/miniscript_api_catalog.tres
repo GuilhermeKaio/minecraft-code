@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MiniScriptApiCatalog" load_steps=43 format=3]
+[gd_resource type="Resource" script_class="MiniScriptApiCatalog" load_steps=44 format=3]
 
 [ext_resource type="Script" path="res://scripts/mini_script_api_catalog.gd" id="1_catalog"]
 [ext_resource type="Script" path="res://scripts/code_symbol_doc.gd" id="2_sym"]
@@ -149,7 +149,7 @@ is_miner_member = true
 signature = "inspect_right() -> String"
 insert_text = "inspect_right()"
 description = "Verifica sem gastar ações qual bloco está imediatamente à direita do Miner."
-return_info = "Retorna o nome do bloco: \"air\", \"grass\", \"dirt\", \"stone\", \"wood\", \"iron\", \"gold\", \"diamond\" ou \"bedrock\"."
+return_info = "Retorna o nome do bloco ou fluido: \"air\", \"grass\", \"dirt\", \"stone\", \"cobblestone\", \"wood\", \"leaves\", \"obsidian\", \"iron\", \"gold\", \"diamond\", \"water\", \"lava\" ou \"bedrock\"."
 example = "if inspect_right() == \"iron\":
 	mine_right()"
 
@@ -162,7 +162,7 @@ is_miner_member = true
 signature = "inspect_left() -> String"
 insert_text = "inspect_left()"
 description = "Verifica sem gastar ações qual bloco está imediatamente à esquerda do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"air\", \"stone\", \"gold\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"air\", \"stone\", \"water\", \"lava\", \"gold\", \"bedrock\")."
 example = "if inspect_left() == \"gold\":
 	mine_left()"
 
@@ -175,7 +175,7 @@ is_miner_member = true
 signature = "inspect_up() -> String"
 insert_text = "inspect_up()"
 description = "Verifica qual bloco está logo acima da cabeça do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"air\", \"dirt\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"air\", \"dirt\", \"water\", \"lava\", \"bedrock\")."
 example = "if inspect_up() != \"air\":
 	mine_up()"
 
@@ -188,9 +188,22 @@ is_miner_member = true
 signature = "inspect_down() -> String"
 insert_text = "inspect_down()"
 description = "Verifica qual bloco está imediatamente abaixo dos pés do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"grass\", \"stone\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"grass\", \"stone\", \"water\", \"lava\", \"bedrock\")."
 example = "while inspect_down() != \"bedrock\":
 	mine_down()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspect_here"]
+script = ExtResource("2_sym")
+symbol_name = "inspect_here"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspect_here() -> String"
+insert_text = "inspect_here()"
+description = "Verifica sem gastar ações o que ocupa a célula atual dos pés do Miner (como \"water\", \"lava\" ou \"air\")."
+return_info = "Retorna \"air\", \"water\" ou \"lava\" conforme o meio em que o Miner está."
+example = "if inspect_here() == \"water\":
+	jump()"
 
 [sub_resource type="Resource" id="CodeSymbolDoc_get_pos"]
 script = ExtResource("2_sym")
@@ -521,4 +534,4 @@ example = "var encontrou = false"
 
 [resource]
 script = ExtResource("1_catalog")
-symbols = Array[ExtResource("2_sym")]([SubResource("CodeSymbolDoc_move_right"), SubResource("CodeSymbolDoc_move_left"), SubResource("CodeSymbolDoc_jump"), SubResource("CodeSymbolDoc_mine_right"), SubResource("CodeSymbolDoc_mine_left"), SubResource("CodeSymbolDoc_mine_up"), SubResource("CodeSymbolDoc_mine_down"), SubResource("CodeSymbolDoc_place_right"), SubResource("CodeSymbolDoc_place_left"), SubResource("CodeSymbolDoc_place_up"), SubResource("CodeSymbolDoc_place_down"), SubResource("CodeSymbolDoc_inspect_right"), SubResource("CodeSymbolDoc_inspect_left"), SubResource("CodeSymbolDoc_inspect_up"), SubResource("CodeSymbolDoc_inspect_down"), SubResource("CodeSymbolDoc_get_pos"), SubResource("CodeSymbolDoc_get_inventory"), SubResource("CodeSymbolDoc_print"), SubResource("CodeSymbolDoc_range"), SubResource("CodeSymbolDoc_len"), SubResource("CodeSymbolDoc_str"), SubResource("CodeSymbolDoc_int"), SubResource("CodeSymbolDoc_abs"), SubResource("CodeSymbolDoc_if"), SubResource("CodeSymbolDoc_elif"), SubResource("CodeSymbolDoc_else"), SubResource("CodeSymbolDoc_for"), SubResource("CodeSymbolDoc_while"), SubResource("CodeSymbolDoc_func"), SubResource("CodeSymbolDoc_def"), SubResource("CodeSymbolDoc_return"), SubResource("CodeSymbolDoc_break"), SubResource("CodeSymbolDoc_continue"), SubResource("CodeSymbolDoc_var"), SubResource("CodeSymbolDoc_pass"), SubResource("CodeSymbolDoc_in"), SubResource("CodeSymbolDoc_and"), SubResource("CodeSymbolDoc_or"), SubResource("CodeSymbolDoc_not"), SubResource("CodeSymbolDoc_true"), SubResource("CodeSymbolDoc_false")])
+symbols = Array[ExtResource("2_sym")]([SubResource("CodeSymbolDoc_move_right"), SubResource("CodeSymbolDoc_move_left"), SubResource("CodeSymbolDoc_jump"), SubResource("CodeSymbolDoc_mine_right"), SubResource("CodeSymbolDoc_mine_left"), SubResource("CodeSymbolDoc_mine_up"), SubResource("CodeSymbolDoc_mine_down"), SubResource("CodeSymbolDoc_place_right"), SubResource("CodeSymbolDoc_place_left"), SubResource("CodeSymbolDoc_place_up"), SubResource("CodeSymbolDoc_place_down"), SubResource("CodeSymbolDoc_inspect_right"), SubResource("CodeSymbolDoc_inspect_left"), SubResource("CodeSymbolDoc_inspect_up"), SubResource("CodeSymbolDoc_inspect_down"), SubResource("CodeSymbolDoc_inspect_here"), SubResource("CodeSymbolDoc_get_pos"), SubResource("CodeSymbolDoc_get_inventory"), SubResource("CodeSymbolDoc_print"), SubResource("CodeSymbolDoc_range"), SubResource("CodeSymbolDoc_len"), SubResource("CodeSymbolDoc_str"), SubResource("CodeSymbolDoc_int"), SubResource("CodeSymbolDoc_abs"), SubResource("CodeSymbolDoc_if"), SubResource("CodeSymbolDoc_elif"), SubResource("CodeSymbolDoc_else"), SubResource("CodeSymbolDoc_for"), SubResource("CodeSymbolDoc_while"), SubResource("CodeSymbolDoc_func"), SubResource("CodeSymbolDoc_def"), SubResource("CodeSymbolDoc_return"), SubResource("CodeSymbolDoc_break"), SubResource("CodeSymbolDoc_continue"), SubResource("CodeSymbolDoc_var"), SubResource("CodeSymbolDoc_pass"), SubResource("CodeSymbolDoc_in"), SubResource("CodeSymbolDoc_and"), SubResource("CodeSymbolDoc_or"), SubResource("CodeSymbolDoc_not"), SubResource("CodeSymbolDoc_true"), SubResource("CodeSymbolDoc_false")])

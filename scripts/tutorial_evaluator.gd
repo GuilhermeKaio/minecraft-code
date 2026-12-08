@@ -5,11 +5,16 @@ extends RefCounted
 const BLOCK_DISPLAY_NAMES: Dictionary = {
 	"dirt": "Terra",
 	"stone": "Pedra",
+	"cobblestone": "Pedregulho",
+	"obsidian": "Obsidiana",
 	"grass": "Grama",
 	"wood": "Madeira",
+	"leaves": "Folhas",
 	"iron": "Ferro",
 	"gold": "Ouro",
 	"diamond": "Diamante",
+	"water": "Água",
+	"lava": "Lava",
 	"bedrock": "Bedrock",
 }
 

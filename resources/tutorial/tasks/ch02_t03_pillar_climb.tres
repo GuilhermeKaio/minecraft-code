@@ -6,9 +6,9 @@
 script = ExtResource("1_task")
 task_id = "ch02_t03_pillar_climb"
 title = "3. Escalar e Marcar o Topo"
-objective_text = "Suba o muro usando place_down() em um loop 'for', chegue ao topo em (65, 32) e coloque madeira em (66, 32)."
+objective_text = "Suba o muro usando place_down() em um loop 'for', chegue ao topo em (9, 31) e coloque madeira em (10, 31)."
 keep_previous_code = false
-starter_code = "# Voce esta em (64, 29). O topo do muro fica em y=32 (3 blocos acima).
+starter_code = "# Voce esta em (8, 28). O topo do muro fica em y=31 (3 blocos acima).
 # 1) Suba 3 blocos com place_down(\"stone\") em um 'for'
 # 2) Entre no topo com move_right()
 # 3) Coloque uma madeira a direita com place_right(\"wood\")
@@ -16,8 +16,8 @@ starter_code = "# Voce esta em (64, 29). O topo do muro fica em y=32 (3 blocos a
 hints = PackedStringArray("Chamar place_down(\"stone\") sobre chão sólido faz o Miner pular 1 bloco e colocar pedra sob os pés.", "Repita place_down(\"stone\") 3 vezes com 'for', depois use move_right() e place_right(\"wood\").", "Exemplo de código:\nfor i in range(3):\n\tplace_down(\"stone\")\nmove_right()\nplace_right(\"wood\")")
 highlighted_commands = PackedStringArray("place_down(\"stone\")", "place_right(\"wood\")", "for i in range(3):")
 title_pt = "3. Escalar e Marcar o Topo"
-objective_text_pt = "Suba o muro usando colocar_baixo() em um loop 'para', chegue ao topo em (65, 32) e coloque madeira em (66, 32)."
-starter_code_pt = "# Você está em (64, 29). O topo do muro fica em y=32 (3 blocos acima).
+objective_text_pt = "Suba o muro usando colocar_baixo() em um loop 'para', chegue ao topo em (9, 31) e coloque madeira em (10, 31)."
+starter_code_pt = "# Você está em (8, 28). O topo do muro fica em y=31 (3 blocos acima).
 # 1) Suba 3 blocos com colocar_baixo(\"pedra\") em um 'para'
 # 2) Entre no topo com mover_direita()
 # 3) Coloque uma madeira à direita com colocar_direita(\"madeira\")
@@ -26,17 +26,17 @@ hints_pt = PackedStringArray("Chamar colocar_baixo(\"pedra\") sobre chão sólid
 highlighted_commands_pt = PackedStringArray("colocar_baixo(\"pedra\")", "colocar_direita(\"madeira\")", "para i em intervalo(3):")
 complete_immediately_on_goals = false
 use_revisit_spawn = true
-revisit_spawn_pos = Vector2i(64, 29)
+revisit_spawn_pos = Vector2i(8, 28)
 revisit_world_blocks = {
-Vector2i(61, 28): "stone",
-Vector2i(62, 28): "stone",
-Vector2i(63, 28): "stone"
+Vector2i(5, 27): "stone",
+Vector2i(6, 27): "stone",
+Vector2i(7, 27): "stone"
 }
 require_target_pos = true
-target_pos = Vector2i(65, 32)
+target_pos = Vector2i(9, 31)
 target_pos_tolerance = 0
 required_placed_blocks = {
-Vector2i(66, 32): "wood"
+Vector2i(10, 31): "wood"
 }
 required_constructs = Array[String](["for"])
 required_commands = Array[String](["place_down", "place_right"])

@@ -1,7 +1,11 @@
 [gd_scene format=3 uid="uid://t8chapcard01"]
 
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_play.png" id="1_play"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/icon_lock_closed.png" id="2_lock_closed"]
+
 [node name="TutorialChapterCard" type="PanelContainer" unique_id=303000101]
 size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=303000102]
 layout_mode = 2
@@ -17,7 +21,20 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 11
 text = "CAPÍTULO 01"
 
-[node name="StatusLabel" type="Label" parent="VBoxContainer/TopRow" unique_id=303000105]
+[node name="StatusRow" type="HBoxContainer" parent="VBoxContainer/TopRow" unique_id=303000110]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="StatusIcon" type="TextureRect" parent="VBoxContainer/TopRow/StatusRow" unique_id=303000111]
+visible = false
+custom_minimum_size = Vector2(13, 13)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("2_lock_closed")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="StatusLabel" type="Label" parent="VBoxContainer/TopRow/StatusRow" unique_id=303000105]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 text = "0 / 3 TAREFAS"
@@ -42,5 +59,9 @@ theme_override_constants/separation = 4
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 mouse_default_cursor_shape = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/icon_max_width = 14
 theme_override_font_sizes/font_size = 12
 text = "INICIAR CAPÍTULO"
+icon = ExtResource("1_play")
+expand_icon = true

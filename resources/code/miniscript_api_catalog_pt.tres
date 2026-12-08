@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MiniScriptApiCatalog" load_steps=44 format=3]
+[gd_resource type="Resource" script_class="MiniScriptApiCatalog" load_steps=45 format=3]
 
 [ext_resource type="Script" path="res://scripts/mini_script_api_catalog.gd" id="1_catalog"]
 [ext_resource type="Script" path="res://scripts/code_symbol_doc.gd" id="2_sym"]
@@ -149,7 +149,7 @@ is_miner_member = true
 signature = "inspecionar_direita() -> texto"
 insert_text = "inspecionar_direita()"
 description = "Verifica sem gastar ações qual bloco está imediatamente à direita do Miner."
-return_info = "Retorna o nome do bloco: \"ar\", \"grama\", \"terra\", \"pedra\", \"madeira\", \"ferro\", \"ouro\", \"diamante\" ou \"bedrock\"."
+return_info = "Retorna o nome do bloco ou fluido: \"ar\", \"grama\", \"terra\", \"pedra\", \"pedregulho\", \"madeira\", \"folhas\", \"obsidiana\", \"ferro\", \"ouro\", \"diamante\", \"agua\", \"lava\" ou \"bedrock\"."
 example = "se inspecionar_direita() == \"ferro\":
 	minerar_direita()"
 
@@ -162,7 +162,7 @@ is_miner_member = true
 signature = "inspecionar_esquerda() -> texto"
 insert_text = "inspecionar_esquerda()"
 description = "Verifica sem gastar ações qual bloco está imediatamente à esquerda do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"ar\", \"pedra\", \"ouro\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"ar\", \"pedra\", \"agua\", \"lava\", \"ouro\", \"bedrock\")."
 example = "se inspecionar_esquerda() == \"ouro\":
 	minerar_esquerda()"
 
@@ -175,7 +175,7 @@ is_miner_member = true
 signature = "inspecionar_cima() -> texto"
 insert_text = "inspecionar_cima()"
 description = "Verifica qual bloco está logo acima da cabeça do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"ar\", \"terra\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"ar\", \"terra\", \"agua\", \"lava\", \"bedrock\")."
 example = "se inspecionar_cima() != \"ar\":
 	minerar_cima()"
 
@@ -188,9 +188,22 @@ is_miner_member = true
 signature = "inspecionar_baixo() -> texto"
 insert_text = "inspecionar_baixo()"
 description = "Verifica qual bloco está imediatamente abaixo dos pés do Miner."
-return_info = "Retorna o nome do bloco (ex.: \"grama\", \"pedra\", \"bedrock\")."
+return_info = "Retorna o nome do bloco ou fluido (ex.: \"grama\", \"pedra\", \"agua\", \"lava\", \"bedrock\")."
 example = "enquanto inspecionar_baixo() != \"bedrock\":
 	minerar_baixo()"
+
+[sub_resource type="Resource" id="CodeSymbolDoc_inspecionar_aqui"]
+script = ExtResource("2_sym")
+symbol_name = "inspecionar_aqui"
+kind = "function"
+category = "Sensores"
+is_miner_member = true
+signature = "inspecionar_aqui() -> texto"
+insert_text = "inspecionar_aqui()"
+description = "Verifica sem gastar ações o que ocupa a célula atual dos pés do Miner (como \"agua\", \"lava\" ou \"ar\")."
+return_info = "Retorna \"ar\", \"agua\" ou \"lava\" conforme o meio em que o Miner está."
+example = "se inspecionar_aqui() == \"agua\":
+	pular()"
 
 [sub_resource type="Resource" id="CodeSymbolDoc_obter_pos"]
 script = ExtResource("2_sym")
@@ -520,4 +533,4 @@ example = "var item = nulo"
 
 [resource]
 script = ExtResource("1_catalog")
-symbols = Array[ExtResource("2_sym")]([SubResource("CodeSymbolDoc_mover_direita"), SubResource("CodeSymbolDoc_mover_esquerda"), SubResource("CodeSymbolDoc_pular"), SubResource("CodeSymbolDoc_minerar_direita"), SubResource("CodeSymbolDoc_minerar_esquerda"), SubResource("CodeSymbolDoc_minerar_cima"), SubResource("CodeSymbolDoc_minerar_baixo"), SubResource("CodeSymbolDoc_colocar_direita"), SubResource("CodeSymbolDoc_colocar_esquerda"), SubResource("CodeSymbolDoc_colocar_cima"), SubResource("CodeSymbolDoc_colocar_baixo"), SubResource("CodeSymbolDoc_inspecionar_direita"), SubResource("CodeSymbolDoc_inspecionar_esquerda"), SubResource("CodeSymbolDoc_inspecionar_cima"), SubResource("CodeSymbolDoc_inspecionar_baixo"), SubResource("CodeSymbolDoc_obter_pos"), SubResource("CodeSymbolDoc_obter_inventario"), SubResource("CodeSymbolDoc_imprimir"), SubResource("CodeSymbolDoc_intervalo"), SubResource("CodeSymbolDoc_tamanho"), SubResource("CodeSymbolDoc_texto"), SubResource("CodeSymbolDoc_inteiro"), SubResource("CodeSymbolDoc_abs"), SubResource("CodeSymbolDoc_se"), SubResource("CodeSymbolDoc_senao_se"), SubResource("CodeSymbolDoc_senao"), SubResource("CodeSymbolDoc_para"), SubResource("CodeSymbolDoc_em"), SubResource("CodeSymbolDoc_enquanto"), SubResource("CodeSymbolDoc_funcao"), SubResource("CodeSymbolDoc_retornar"), SubResource("CodeSymbolDoc_parar"), SubResource("CodeSymbolDoc_continuar"), SubResource("CodeSymbolDoc_var"), SubResource("CodeSymbolDoc_passar"), SubResource("CodeSymbolDoc_e"), SubResource("CodeSymbolDoc_ou"), SubResource("CodeSymbolDoc_nao"), SubResource("CodeSymbolDoc_verdadeiro"), SubResource("CodeSymbolDoc_falso"), SubResource("CodeSymbolDoc_nulo")])
+symbols = Array[ExtResource("2_sym")]([SubResource("CodeSymbolDoc_mover_direita"), SubResource("CodeSymbolDoc_mover_esquerda"), SubResource("CodeSymbolDoc_pular"), SubResource("CodeSymbolDoc_minerar_direita"), SubResource("CodeSymbolDoc_minerar_esquerda"), SubResource("CodeSymbolDoc_minerar_cima"), SubResource("CodeSymbolDoc_minerar_baixo"), SubResource("CodeSymbolDoc_colocar_direita"), SubResource("CodeSymbolDoc_colocar_esquerda"), SubResource("CodeSymbolDoc_colocar_cima"), SubResource("CodeSymbolDoc_colocar_baixo"), SubResource("CodeSymbolDoc_inspecionar_direita"), SubResource("CodeSymbolDoc_inspecionar_esquerda"), SubResource("CodeSymbolDoc_inspecionar_cima"), SubResource("CodeSymbolDoc_inspecionar_baixo"), SubResource("CodeSymbolDoc_inspecionar_aqui"), SubResource("CodeSymbolDoc_obter_pos"), SubResource("CodeSymbolDoc_obter_inventario"), SubResource("CodeSymbolDoc_imprimir"), SubResource("CodeSymbolDoc_intervalo"), SubResource("CodeSymbolDoc_tamanho"), SubResource("CodeSymbolDoc_texto"), SubResource("CodeSymbolDoc_inteiro"), SubResource("CodeSymbolDoc_abs"), SubResource("CodeSymbolDoc_se"), SubResource("CodeSymbolDoc_senao_se"), SubResource("CodeSymbolDoc_senao"), SubResource("CodeSymbolDoc_para"), SubResource("CodeSymbolDoc_em"), SubResource("CodeSymbolDoc_enquanto"), SubResource("CodeSymbolDoc_funcao"), SubResource("CodeSymbolDoc_retornar"), SubResource("CodeSymbolDoc_parar"), SubResource("CodeSymbolDoc_continuar"), SubResource("CodeSymbolDoc_var"), SubResource("CodeSymbolDoc_passar"), SubResource("CodeSymbolDoc_e"), SubResource("CodeSymbolDoc_ou"), SubResource("CodeSymbolDoc_nao"), SubResource("CodeSymbolDoc_verdadeiro"), SubResource("CodeSymbolDoc_falso"), SubResource("CodeSymbolDoc_nulo")])

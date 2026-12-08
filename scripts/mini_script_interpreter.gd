@@ -760,6 +760,8 @@ func _walk_expr_stats(expr: Variant) -> void:
 func _exec_stmt(stmt: Dictionary, env: Dictionary) -> Dictionary:
 	if stop_requested:
 		return {"ok": true, "signal": ControlSignal.new("return", null), "line": -1}
+	if miner != null and miner.is_hazard_triggered:
+		return _build_hazard_error(int(stmt.get("line", 1)))
 
 	var line: int = int(stmt.get("line", 1))
 	if not (line in _batch_lines):
@@ -1061,7 +1063,7 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 	if is_single_action:
 		_metrics["action_count"] = int(_metrics.get("action_count", 0)) + 1
 		_emit_action_batch(line)
-	elif canonical_fn in ["inspect_left", "inspect_right", "inspect_up", "inspect_down"]:
+	elif canonical_fn in ["inspect_left", "inspect_right", "inspect_up", "inspect_down", "inspect_here"]:
 		_metrics["inspect_count"] = int(_metrics.get("inspect_count", 0)) + 1
 
 	match canonical_fn:
@@ -1078,6 +1080,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 				ok_move = await miner.move_left()
 				_batch_lines.clear()
 				action_completed.emit("move_left", ok_move)
+				if miner.is_hazard_triggered:
+					return _build_hazard_error(line)
 				if stop_requested or not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
@@ -1095,6 +1099,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 				ok_move = await miner.move_right()
 				_batch_lines.clear()
 				action_completed.emit("move_right", ok_move)
+				if miner.is_hazard_triggered:
+					return _build_hazard_error(line)
 				if stop_requested or not ok_move:
 					break
 			return {"ok": true, "value": ok_move, "line": line}
@@ -1105,6 +1111,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			var res_b: bool = await miner.jump() if miner else false
 			_batch_lines.clear()
 			action_completed.emit("jump", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_left":
@@ -1115,6 +1123,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
 			action_completed.emit("mine_left", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_right":
@@ -1125,6 +1135,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
 			action_completed.emit("mine_right", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_up":
@@ -1135,6 +1147,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
 			action_completed.emit("mine_up", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"mine_down":
@@ -1145,6 +1159,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_mined"] = int(_metrics.get("blocks_mined", 0)) + 1
 			action_completed.emit("mine_down", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_left":
@@ -1156,6 +1172,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
 			action_completed.emit("place_left", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_right":
@@ -1167,6 +1185,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
 			action_completed.emit("place_right", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_up":
@@ -1178,6 +1198,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
 			action_completed.emit("place_up", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		"place_down":
@@ -1189,6 +1211,8 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 			if res_b:
 				_metrics["blocks_placed"] = int(_metrics.get("blocks_placed", 0)) + 1
 			action_completed.emit("place_down", res_b)
+			if miner != null and miner.is_hazard_triggered:
+				return _build_hazard_error(line)
 			return {"ok": true, "value": res_b, "line": line}
 
 		# 3. Built-in Miner Sensors & State Queries
@@ -1210,6 +1234,11 @@ func _call_function(func_name: String, args: Array, line: int) -> Dictionary:
 		"inspect_down":
 			_record_command_used("inspect_down")
 			var raw_block: String = miner.inspect_down() if miner else "air"
+			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
+
+		"inspect_here":
+			_record_command_used("inspect_here")
+			var raw_block: String = miner.inspect_here() if miner else "air"
 			return {"ok": true, "value": MiniScriptLanguage.localize_block_id(raw_block, code_language), "line": line}
 
 		"get_pos":
@@ -1316,6 +1345,20 @@ func _apply_binary_op(op: String, left: Variant, right: Variant, line: int) -> D
 	return {
 		"ok": false,
 		"error": "Operacao '%s' invalida entre %s e %s na linha %d." % [op, str(left), str(right), line],
+		"line": line
+	}
+
+
+func _build_hazard_error(line: int) -> Dictionary:
+	var pos: Vector2i = miner.grid_pos if miner != null else Vector2i.ZERO
+	var msg: String
+	if code_language == MiniScriptLanguage.CodeLanguage.EN:
+		msg = "Hazard! The Miner touched lava at (%d, %d). Use inspect_*() or place blocks to stay safe!" % [pos.x, pos.y]
+	else:
+		msg = "Perigo! O Minerador entrou na lava em (%d, %d). Use inspecionar_*() ou coloque blocos para se proteger!" % [pos.x, pos.y]
+	return {
+		"ok": false,
+		"error": msg,
 		"line": line
 	}
 

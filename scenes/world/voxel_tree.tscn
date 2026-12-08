@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/voxel_tree.gd" id="1_voxel_tree"]
+
+[node name="VoxelTree" type="Node3D"]
+script = ExtResource("1_voxel_tree")
+
+[node name="CanopyMesh" type="MeshInstance3D" parent="."]

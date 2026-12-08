@@ -288,10 +288,86 @@ static func generate(
 		ore_counts = ore_result.get("ore_counts", {})
 		vein_counts = ore_result.get("vein_counts", {})
 
+	# 6.5. Procedural underground cave fluids (deep lava lakes & mid-depth water pools)
+	var fluid_states: Dictionary = {}
+	if cfg.enable_fluids and not carved_fg_cells.is_empty():
+		_populate_cave_fluids(
+			fg_blocks,
+			fluid_states,
+			carved_fg_cells,
+			1,
+			world_width - 2,
+			seed_value,
+			resolved_spawn_x,
+			cfg.lava_lake_max_y,
+			cfg.water_pool_min_y,
+			cfg.water_pool_max_y,
+			cfg.water_pool_chance,
+			cfg.fluid_spawn_clear_radius
+		)
+
+	# 7. Surface 3D Oak trees (Z = 0 interactive + Z <= -5 decorative background)
+	var tree_roots: Array[Vector2i] = []
+	var oak_tmpl: Dictionary = VoxelTree.get_oak_template()
+	if cfg.enable_trees:
+		var t_cell_w: int = maxi(6, cfg.tree_cell_width)
+		var min_cell: int = floori(2.0 / float(t_cell_w)) - 1
+		var max_cell: int = floori(float(world_width - 3) / float(t_cell_w)) + 1
+		for cell_id: int in range(min_cell, max_cell + 1):
+			var tx: int = VoxelTree.get_cell_candidate_x(seed_value, cell_id, t_cell_w, 419)
+			if tx < 3 or tx > world_width - 4:
+				continue
+			if VoxelTree.hash_float01(seed_value, cell_id, 991) > cfg.tree_spawn_chance:
+				continue
+			if absi(tx - resolved_spawn_x) <= cfg.tree_spawn_clear_radius:
+				continue
+			var sy: int = surface_heights[tx]
+			if sy >= cfg.rocky_peak_y or sy > world_height - VoxelTree.TREE_CLEAR_HEIGHT - 1:
+				continue
+			if fg_blocks.get(Vector2i(tx, sy), "") != "grass":
+				continue
+			if absi(sy - surface_heights[tx - 1]) > 2 or absi(sy - surface_heights[tx + 1]) > 2:
+				continue
+			var root_pos := Vector2i(tx, sy)
+			_place_oak_fg_blocks(fg_blocks, root_pos, oak_tmpl)
+			tree_roots.append(root_pos)
+
+	if cfg.enable_bg_trees and bg_layer_count >= cfg.bg_tree_min_layer:
+		var bg_cell_w: int = maxi(6, cfg.bg_tree_cell_width)
+		var layer_step: int = maxi(1, cfg.bg_tree_layer_step)
+		var all_bg_voxels: Array[Dictionary] = oak_tmpl["all_bg_voxels"]
+		for layer: int in range(cfg.bg_tree_min_layer, bg_layer_count - 1, layer_step):
+			var min_bg_cell: int = floori(2.0 / float(bg_cell_w)) - 1
+			var max_bg_cell: int = floori(float(world_width - 3) / float(bg_cell_w)) + 1
+			for cell_id: int in range(min_bg_cell, max_bg_cell + 1):
+				var tx: int = VoxelTree.get_cell_candidate_x(seed_value, cell_id, bg_cell_w, 1300 + layer * 31)
+				if tx < 3 or tx > world_width - 4:
+					continue
+				if VoxelTree.hash_float01(seed_value, cell_id, 2700 + layer * 47) > cfg.bg_tree_spawn_chance:
+					continue
+				var bg_top: int = bg_layer_heights[layer - 1][tx]
+				if bg_top >= cfg.rocky_peak_y + layer * cfg.bg_layer_height_step or bg_top > world_height - VoxelTree.TREE_CLEAR_HEIGHT - 1:
+					continue
+				if absi(bg_top - bg_layer_heights[layer - 1][tx - 1]) > 2 or absi(bg_top - bg_layer_heights[layer - 1][tx + 1]) > 2:
+					continue
+				var prev_top: int = bg_layer_heights[layer - 2][tx] if layer >= 2 else surface_heights[tx]
+				if bg_top + 4 < prev_top:
+					continue
+				for vox: Dictionary in all_bg_voxels:
+					var off: Vector3i = vox["offset"] as Vector3i
+					var wx: int = tx + off.x
+					var wy: int = bg_top + off.y
+					var vz_layer: int = layer - off.z
+					if wx >= 0 and wx < world_width and wy > 0 and wy < world_height and vz_layer >= 1 and vz_layer <= bg_layer_count:
+						var key := Vector3i(wx, wy, vz_layer)
+						if not bg_blocks.has(key):
+							bg_blocks[key] = vox["type"]
+
 	return {
 		"seed": seed_value,
 		"surface_heights": surface_heights,
 		"fg_blocks": fg_blocks,
+		"fluid_states": fluid_states,
 		"bg_blocks": bg_blocks,
 		"spawn_pos": Vector2i(resolved_spawn_x, resolved_spawn_y),
 		"item_keys": item_keys,
@@ -299,7 +375,19 @@ static func generate(
 		"vein_counts": vein_counts,
 		"cave_cells": carved_fg_cells,
 		"cave_stats": cave_stats,
+		"tree_roots": tree_roots,
 	}
+
+
+static func _place_oak_fg_blocks(fg_blocks: Dictionary, root_pos: Vector2i, oak_tmpl: Dictionary) -> void:
+	var trunk_offsets: Array[Vector2i] = oak_tmpl["trunk_offsets"]
+	for t_off: Vector2i in trunk_offsets:
+		fg_blocks[root_pos + t_off] = "wood"
+	var leaf_offsets: Array[Vector2i] = oak_tmpl["fg_leaf_offsets"]
+	for l_off: Vector2i in leaf_offsets:
+		var lpos: Vector2i = root_pos + l_off
+		if not fg_blocks.has(lpos):
+			fg_blocks[lpos] = "leaves"
 
 
 ## Builds an immutable, plain-data snapshot of all configs and baked curves for safe WorkerThreadPool chunk generation.
@@ -311,7 +399,9 @@ static func build_thread_safe_context(
 	stream_cfg: ChunkStreamConfig,
 	collected_keys: Dictionary = {},
 	generation_id: int = 0,
-	block_palette: Dictionary = {}
+	block_palette: Dictionary = {},
+	spawn_x: int = 0,
+	felled_tree_ids: Dictionary = {}
 ) -> Dictionary:
 	var cfg: TerrainConfig = config if config != null else TerrainConfig.new()
 	var scfg: ChunkStreamConfig = stream_cfg if stream_cfg != null else ChunkStreamConfig.new()
@@ -381,9 +471,15 @@ static func build_thread_safe_context(
 	if resolved_palette.is_empty():
 		for bid: String in VoxelWorld.BLOCK_COLORS.keys():
 			var c: Color = VoxelWorld.BLOCK_COLORS[bid]
+			var hi: float = 0.04
+			if bid == "grass":
+				hi = 0.12
+			elif bid == "leaves":
+				hi = 0.08
 			resolved_palette[bid] = {
 				"color": c.srgb_to_linear(),
-				"top_highlight": 0.12 if bid == "grass" else 0.04,
+				"top_highlight": hi,
+				"is_fluid": (bid == "water" or bid == "lava"),
 			}
 
 	return {
@@ -417,6 +513,25 @@ static func build_thread_safe_context(
 		"enable_ore_bands": cfg.enable_ore_bands,
 		"ore_rules_data": ore_rules_data,
 		"collected_keys": collected_keys.duplicate(),
+		"spawn_x": spawn_x,
+		"enable_trees": cfg.enable_trees,
+		"tree_cell_width": cfg.tree_cell_width,
+		"tree_spawn_chance": cfg.tree_spawn_chance,
+		"tree_spawn_clear_radius": cfg.tree_spawn_clear_radius,
+		"enable_bg_trees": cfg.enable_bg_trees,
+		"bg_tree_min_layer": cfg.bg_tree_min_layer,
+		"bg_tree_layer_step": cfg.bg_tree_layer_step,
+		"bg_tree_cell_width": cfg.bg_tree_cell_width,
+		"bg_tree_spawn_chance": cfg.bg_tree_spawn_chance,
+		"felled_tree_ids": felled_tree_ids.duplicate(),
+		"enable_fluids": cfg.enable_fluids,
+		"lava_lake_max_y": cfg.lava_lake_max_y,
+		"water_pool_min_y": cfg.water_pool_min_y,
+		"water_pool_max_y": cfg.water_pool_max_y,
+		"water_pool_chance": cfg.water_pool_chance,
+		"fluid_spawn_clear_radius": cfg.fluid_spawn_clear_radius,
+		"water_max_spread": 7,
+		"lava_max_spread": 3,
 	}
 
 
@@ -503,15 +618,16 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 	for i: int in range(chunk_width):
 		chunk_surface_heights[i] = ext_surface_heights[(x_start - ext_x0) + i]
 
-	# 2. Background layers for [x_start .. x_end] using [x_start - 1 .. x_end + 1] neighbor culling
-	var bg_halo_x0: int = x_start - 1
-	var bg_halo_x1: int = x_end + 1
+	# 2. Background layers for [x_start .. x_end] using halo-3 for BG trees and halo-1 for neighbor culling
+	var bg_halo_x0: int = x_start - 3
+	var bg_halo_x1: int = x_end + 3
 	var chunk_bg_blocks: Dictionary = {}
 	var bg_layer_heights_halo1: Array[PackedInt32Array] = []
+	var bg_layer_heights_halo3: Array[PackedInt32Array] = []
 
 	var prev_tops := PackedInt32Array()
-	prev_tops.resize(chunk_width + 2)
-	for i: int in range(chunk_width + 2):
+	prev_tops.resize(chunk_width + 6)
+	for i: int in range(chunk_width + 6):
 		prev_tops[i] = ext_surface_heights[(bg_halo_x0 - ext_x0) + i]
 
 	var rocky_peak_base: int = int(ctx["rocky_peak_y"])
@@ -520,8 +636,9 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		var layer_heights: PackedInt32Array = _compute_layer_heights_range(
 			height_noise, height_lut, ctx, bg_halo_x0, bg_halo_x1, layer
 		)
-		bg_layer_heights_halo1.append(layer_heights)
-		for i: int in range(1, chunk_width + 1):
+		bg_layer_heights_halo3.append(layer_heights)
+		bg_layer_heights_halo1.append(layer_heights.slice(2, chunk_width + 4))
+		for i: int in range(3, chunk_width + 3):
 			var wx: int = bg_halo_x0 + i
 			var bg_top: int = layer_heights[i]
 			var y_start: int = 0
@@ -609,16 +726,116 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		ore_counts = ore_res.get("ore_counts", {})
 		vein_counts = ore_res.get("vein_counts", {})
 
-	# 6. Slice final foreground blocks to [x_start .. x_end]
+	# 5.25. Procedural cave fluids (deep lava lakes & enclosed water pools)
+	var ext_fluid_states: Dictionary = {}
+	if bool(ctx.get("enable_fluids", false)) and not ext_carved_fg.is_empty():
+		_populate_cave_fluids(
+			ext_fg_blocks,
+			ext_fluid_states,
+			ext_carved_fg,
+			ext_x0,
+			ext_x1,
+			seed_value,
+			int(ctx.get("spawn_x", 0)),
+			int(ctx.get("lava_lake_max_y", 5)),
+			int(ctx.get("water_pool_min_y", 9)),
+			int(ctx.get("water_pool_max_y", 20)),
+			float(ctx.get("water_pool_chance", 0.35)),
+			int(ctx.get("fluid_spawn_clear_radius", 10))
+		)
+
+	# 5.5. Surface 3D Oak trees (foreground Z = 0 + decorative background Z <= -5)
+	var world_height: int = int(ctx["world_height"])
+	var oak_tmpl: Dictionary = VoxelTree.get_oak_template()
+	var chunk_tree_roots: Array[Vector2i] = []
+	var felled_tree_ids: Dictionary = ctx.get("felled_tree_ids", {})
+	if bool(ctx.get("enable_trees", true)):
+		var t_cell_w: int = maxi(6, int(ctx.get("tree_cell_width", 12)))
+		var t_chance: float = float(ctx.get("tree_spawn_chance", 0.85))
+		var t_spawn_x: int = int(ctx.get("spawn_x", 0))
+		var t_clear_r: int = int(ctx.get("tree_spawn_clear_radius", 3))
+		var min_cell: int = floori(float(ext_x0 + 2) / float(t_cell_w)) - 1
+		var max_cell: int = floori(float(ext_x1 - 2) / float(t_cell_w)) + 1
+		for cell_id: int in range(min_cell, max_cell + 1):
+			var tx: int = VoxelTree.get_cell_candidate_x(seed_value, cell_id, t_cell_w, 419)
+			if tx < ext_x0 + 2 or tx > ext_x1 - 2:
+				continue
+			if VoxelTree.hash_float01(seed_value, cell_id, 991) > t_chance:
+				continue
+			if absi(tx - t_spawn_x) <= t_clear_r:
+				continue
+			var lidx: int = tx - ext_x0
+			var sy: int = ext_surface_heights[lidx]
+			if sy >= rocky_peak_base or sy > world_height - VoxelTree.TREE_CLEAR_HEIGHT - 1:
+				continue
+			if ext_fg_blocks.get(Vector2i(tx, sy), "") != "grass":
+				continue
+			if absi(sy - ext_surface_heights[lidx - 1]) > 2 or absi(sy - ext_surface_heights[lidx + 1]) > 2:
+				continue
+			var root_pos := Vector2i(tx, sy)
+			var tree_id: String = VoxelTree.make_tree_id(root_pos)
+			if felled_tree_ids.has(tree_id):
+				continue
+			_place_oak_fg_blocks(ext_fg_blocks, root_pos, oak_tmpl)
+			if tx >= x_start and tx <= x_end:
+				chunk_tree_roots.append(root_pos)
+
+	var bg_min_layer: int = int(ctx.get("bg_tree_min_layer", 5))
+	if bool(ctx.get("enable_bg_trees", true)) and bg_layer_count >= bg_min_layer:
+		var bg_cell_w: int = maxi(6, int(ctx.get("bg_tree_cell_width", 14)))
+		var bg_chance: float = float(ctx.get("bg_tree_spawn_chance", 0.60))
+		var bg_step: int = maxi(1, int(ctx.get("bg_tree_layer_step", 4)))
+		var all_bg_voxels: Array[Dictionary] = oak_tmpl["all_bg_voxels"]
+		var min_bg_cell: int = floori(float(x_start - 2) / float(bg_cell_w)) - 1
+		var max_bg_cell: int = floori(float(x_end + 2) / float(bg_cell_w)) + 1
+		for layer: int in range(bg_min_layer, bg_layer_count - 1, bg_step):
+			var layer_heights: PackedInt32Array = bg_layer_heights_halo3[layer - 1]
+			for cell_id: int in range(min_bg_cell, max_bg_cell + 1):
+				var tx: int = VoxelTree.get_cell_candidate_x(seed_value, cell_id, bg_cell_w, 1300 + layer * 31)
+				if tx < x_start - 2 or tx > x_end + 2:
+					continue
+				if VoxelTree.hash_float01(seed_value, cell_id, 2700 + layer * 47) > bg_chance:
+					continue
+				var idx: int = tx - bg_halo_x0
+				var bg_top: int = layer_heights[idx]
+				if bg_top >= rocky_peak_base + layer * bg_height_step or bg_top > world_height - VoxelTree.TREE_CLEAR_HEIGHT - 1:
+					continue
+				if absi(bg_top - layer_heights[idx - 1]) > 2 or absi(bg_top - layer_heights[idx + 1]) > 2:
+					continue
+				var prev_top: int = bg_layer_heights_halo3[layer - 2][idx] if layer >= 2 else ext_surface_heights[tx - ext_x0]
+				if bg_top + 4 < prev_top:
+					continue
+				for vox: Dictionary in all_bg_voxels:
+					var off: Vector3i = vox["offset"] as Vector3i
+					var wx: int = tx + off.x
+					var wy: int = bg_top + off.y
+					var vz_layer: int = layer - off.z
+					if wx >= x_start and wx <= x_end and wy > 0 and wy < world_height and vz_layer >= 1 and vz_layer <= bg_layer_count:
+						var key := Vector3i(wx, wy, vz_layer)
+						if not chunk_bg_blocks.has(key):
+							chunk_bg_blocks[key] = vox["type"]
+
+	# 6. Slice final foreground blocks and fluid states to [x_start .. x_end]
 	var chunk_fg_blocks: Dictionary = {}
+	var chunk_fluid_states: Dictionary = {}
 	for pos_key: Vector2i in ext_fg_blocks.keys():
 		if pos_key.x >= x_start and pos_key.x <= x_end:
 			chunk_fg_blocks[pos_key] = ext_fg_blocks[pos_key]
+			if ext_fluid_states.has(pos_key):
+				chunk_fluid_states[pos_key] = ext_fluid_states[pos_key]
 
-	# 7. Build face-culled FG & BG ArrayMesh surface arrays inside the worker thread
+	# 7. Build face-culled FG, Fluid & BG ArrayMesh surface arrays inside the worker thread
 	var palette: Dictionary = ctx.get("block_palette", {})
 	var fg_mesh_arrays: Array = VoxelMeshBuilder.build_fg_mesh_arrays(
 		chunk_fg_blocks, x_start, chunk_width, palette, ext_fg_blocks
+	)
+	var water_mesh_arrays: Array = VoxelMeshBuilder.build_fluid_mesh_arrays(
+		chunk_fg_blocks, chunk_fluid_states, "water", int(ctx.get("water_max_spread", 7)),
+		x_start, chunk_width, palette, ext_fg_blocks, ext_fluid_states
+	)
+	var lava_mesh_arrays: Array = VoxelMeshBuilder.build_fluid_mesh_arrays(
+		chunk_fg_blocks, chunk_fluid_states, "lava", int(ctx.get("lava_max_spread", 3)),
+		x_start, chunk_width, palette, ext_fg_blocks, ext_fluid_states
 	)
 	var bg_mesh_arrays: Array = VoxelMeshBuilder.build_bg_mesh_arrays(
 		chunk_bg_blocks, chunk_surface_heights, bg_layer_heights_halo1,
@@ -631,6 +848,7 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		"world_x_start": x_start,
 		"chunk_width": chunk_width,
 		"fg_blocks": chunk_fg_blocks,
+		"fluid_states": chunk_fluid_states,
 		"bg_blocks": chunk_bg_blocks,
 		"surface_heights": chunk_surface_heights,
 		"item_keys": chunk_item_keys,
@@ -638,6 +856,78 @@ static func generate_chunk(ctx: Dictionary, chunk_x: int) -> Dictionary:
 		"ore_counts": ore_counts,
 		"vein_counts": vein_counts,
 		"cave_stats": cave_stats,
+		"tree_roots": chunk_tree_roots,
 		"fg_mesh_arrays": fg_mesh_arrays,
+		"water_mesh_arrays": water_mesh_arrays,
+		"lava_mesh_arrays": lava_mesh_arrays,
 		"bg_mesh_arrays": bg_mesh_arrays,
 	}
+
+
+static func _is_solid_for_fluid_basin(fg_blocks: Dictionary, pos: Vector2i) -> bool:
+	if not fg_blocks.has(pos):
+		return false
+	var btype: String = String(fg_blocks[pos])
+	return btype != "water" and btype != "lava"
+
+
+static func _populate_cave_fluids(
+	ext_fg_blocks: Dictionary,
+	ext_fluid_states: Dictionary,
+	ext_carved_fg: Dictionary,
+	ext_x0: int,
+	ext_x1: int,
+	seed_value: int,
+	spawn_x: int,
+	lava_lake_max_y: int,
+	water_pool_min_y: int,
+	water_pool_max_y: int,
+	water_pool_chance: float,
+	spawn_clear_radius: int
+) -> void:
+	# 1. Deep lava lakes inside bottom cave pockets
+	for pos_var: Variant in ext_carved_fg.keys():
+		var pos: Vector2i = pos_var as Vector2i
+		if pos.y < 1 or pos.y > lava_lake_max_y:
+			continue
+		if absi(pos.x - spawn_x) <= spawn_clear_radius:
+			continue
+		if not ext_fg_blocks.has(pos):
+			ext_fg_blocks[pos] = "lava"
+			ext_fluid_states[pos] = FluidSimulator.STATE_SOURCE
+
+	# 2. Mid-depth enclosed cave water basins (up to 2 blocks deep)
+	if water_pool_chance <= 0.0 or water_pool_max_y < water_pool_min_y:
+		return
+	for y: int in range(water_pool_min_y, water_pool_max_y + 1):
+		var x: int = ext_x0 + 1
+		while x <= ext_x1 - 1:
+			var start_pos := Vector2i(x, y)
+			if ext_fg_blocks.has(start_pos) or not ext_carved_fg.has(start_pos):
+				x += 1
+				continue
+			if not _is_solid_for_fluid_basin(ext_fg_blocks, Vector2i(x - 1, y)):
+				while x <= ext_x1 - 1 and not ext_fg_blocks.has(Vector2i(x, y)):
+					x += 1
+				continue
+
+			var span_x0: int = x
+			var valid_basin: bool = true
+			while x <= ext_x1 - 1 and not ext_fg_blocks.has(Vector2i(x, y)) and ext_carved_fg.has(Vector2i(x, y)):
+				if absi(x - spawn_x) <= spawn_clear_radius:
+					valid_basin = false
+				var below_pos := Vector2i(x, y - 1)
+				var below_btype: String = String(ext_fg_blocks.get(below_pos, "air"))
+				if below_btype != "water" and not _is_solid_for_fluid_basin(ext_fg_blocks, below_pos):
+					valid_basin = false
+				if below_btype == "water" and String(ext_fg_blocks.get(Vector2i(x, y - 2), "air")) == "water":
+					valid_basin = false
+				x += 1
+			var span_x1: int = x - 1
+			if valid_basin and span_x1 >= span_x0 and _is_solid_for_fluid_basin(ext_fg_blocks, Vector2i(span_x1 + 1, y)):
+				var region_id: int = floori(float(span_x0) / 14.0) * 131 + floori(float(y) / 8.0) * 313
+				if VoxelTree.hash_float01(seed_value, region_id, 5107) <= water_pool_chance:
+					for wx: int in range(span_x0, span_x1 + 1):
+						var wpos := Vector2i(wx, y)
+						ext_fg_blocks[wpos] = "water"
+						ext_fluid_states[wpos] = FluidSimulator.STATE_SOURCE

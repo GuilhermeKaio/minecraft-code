@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BlockDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/block_definition.gd" id="1_block_def"]
+
+[resource]
+script = ExtResource("1_block_def")
+id = "lava"
+display_name = "Lava"
+color = Color(0.98, 0.34, 0.05, 0.94)
+top_highlight = 0.1
+mineable = false
+break_duration = 0.0
+is_solid = false
+is_hazardous = true
+is_fluid = true
+fluid_max_spread = 3
+fluid_flow_interval = 0.75
+fluid_drag = 0.5
+emission_energy = 1.25

@@ -6,14 +6,15 @@
 [ext_resource type="PackedScene" uid="uid://dytw5eeqlloss" path="res://scenes/ui/sandbox_toolbar.tscn" id="4_85g3d"]
 [ext_resource type="PackedScene" uid="uid://dxjkxft010x8a" path="res://scenes/ui/camera_toolbar.tscn" id="5_choun"]
 [ext_resource type="PackedScene" uid="uid://bg0t6tyhq0rkc" path="res://scenes/ui/block_hover_tooltip.tscn" id="6_ya4ey"]
-[ext_resource type="PackedScene" uid="uid://t8chapmodal01" path="res://scenes/ui/tutorial_chapter_modal.tscn" id="7_eb6dy"]
-[ext_resource type="PackedScene" uid="uid://t8chappopup01" path="res://scenes/ui/chapter_complete_popup.tscn" id="8_popup"]
+[ext_resource type="PackedScene" uid="uid://wa4cf1fi8777" path="res://scenes/ui/tutorial_chapter_modal.tscn" id="7_eb6dy"]
+[ext_resource type="PackedScene" uid="uid://wa4cf4fvuc77" path="res://scenes/ui/chapter_complete_popup.tscn" id="8_popup"]
 [ext_resource type="PackedScene" uid="uid://eb7c7pw6wwa1" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
 [ext_resource type="PackedScene" uid="uid://cc785000e2wax" path="res://scenes/ui/options_modal.tscn" id="10_options"]
-[ext_resource type="PackedScene" uid="uid://d4ore8tuner1p" path="res://scenes/ui/ore_tuner_panel.tscn" id="11_ore_tuner"]
-[ext_resource type="PackedScene" uid="uid://t8taskpanel01" path="res://scenes/ui/tutorial_task_panel.tscn" id="12_task_panel"]
-[ext_resource type="PackedScene" uid="uid://t8functooltip01" path="res://scenes/ui/function_tooltip.tscn" id="13_func_tooltip"]
-[ext_resource type="PackedScene" path="res://scenes/ui/inventory_popup.tscn" id="14_inv_popup"]
+[ext_resource type="PackedScene" uid="uid://vs6wl26wax" path="res://scenes/ui/ore_tuner_panel.tscn" id="11_ore_tuner"]
+[ext_resource type="PackedScene" uid="uid://wrwua30td777" path="res://scenes/ui/tutorial_task_panel.tscn" id="12_task_panel"]
+[ext_resource type="PackedScene" uid="uid://cpj7shjpvh30o" path="res://scenes/ui/function_tooltip.tscn" id="13_func_tooltip"]
+[ext_resource type="PackedScene" uid="uid://d3invpopup01a" path="res://scenes/ui/inventory_popup.tscn" id="14_inv_popup"]
+[ext_resource type="PackedScene" uid="uid://cr7ybihemyils" path="res://scenes/ui/coordinates_panel.tscn" id="15_coords_panel"]
 
 [node name="MainPoC" type="Node3D" unique_id=681625583]
 script = ExtResource("1_main")
@@ -40,27 +41,36 @@ offset_bottom = 984.0
 [node name="SandboxToolbar" parent="UILayer/UIRoot" unique_id=26576801 instance=ExtResource("4_85g3d")]
 layout_mode = 1
 
-[node name="CameraToolbar" parent="UILayer/UIRoot" unique_id=1448811011 instance=ExtResource("5_choun")]
+[node name="BottomLeftBar" type="HBoxContainer" parent="UILayer/UIRoot" unique_id=1448811010]
 layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
 offset_left = 32.0
 offset_top = -8.0
 offset_right = 32.0
 offset_bottom = -8.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="InventoryPopup" parent="UILayer/UIRoot" unique_id=1448811012 instance=ExtResource("14_inv_popup")]
-layout_mode = 0
+[node name="CameraToolbar" parent="UILayer/UIRoot/BottomLeftBar" unique_id=1448811011 instance=ExtResource("5_choun")]
+layout_mode = 2
+
+[node name="InventoryPopup" parent="UILayer/UIRoot/BottomLeftBar" unique_id=1448811012 instance=ExtResource("14_inv_popup")]
+layout_mode = 2
+
+[node name="CoordinatesPanel" parent="UILayer/UIRoot" unique_id=1448811013 instance=ExtResource("15_coords_panel")]
+layout_mode = 1
 
 [node name="BlockHoverTooltip" parent="UILayer/UIRoot" unique_id=1505853724 instance=ExtResource("6_ya4ey")]
 layout_mode = 0
 
 [node name="TutorialTaskPanel" parent="UILayer/UIRoot" unique_id=301000201 instance=ExtResource("12_task_panel")]
-visible = false
 layout_mode = 1
 
 [node name="TutorialChapterModal" parent="UILayer/UIRoot" unique_id=337228938 instance=ExtResource("7_eb6dy")]
 layout_mode = 1
-grow_horizontal = 2
-grow_vertical = 2
 
 [node name="ChapterCompletePopup" parent="UILayer/UIRoot" unique_id=1901001001 instance=ExtResource("8_popup")]
 layout_mode = 1

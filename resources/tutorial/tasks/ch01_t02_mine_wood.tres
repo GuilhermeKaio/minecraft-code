@@ -6,25 +6,25 @@
 script = ExtResource("1_task")
 task_id = "ch01_t02_mine_wood"
 title = "2. Quebrar a Madeira"
-objective_text = "Quebre o bloco de madeira à sua direita, colete 1 madeira e avance para (59, 29)."
+objective_text = "Derrube a árvore quebrando o tronco à sua direita, colete madeira e avance para (4, 28)."
 keep_previous_code = false
-starter_code = "# Agora o Miner ja esta em (58, 29), bem na frente da madeira!
-# Quebre o bloco a direita e ocupe o espaco dele:
+starter_code = "# Agora o Miner ja esta em (3, 28), bem na frente da arvore!
+# Derrube o tronco a direita e ocupe o espaco dele em (4, 28):
 "
-hints = PackedStringArray("Use mine_right() para quebrar o bloco imediatamente à direita do Miner.", "Depois de quebrar a madeira, chame move_right() para entrar em (59, 29).", "Exemplo de código:\nmine_right()\nmove_right()")
+hints = PackedStringArray("Use mine_right() para quebrar a base do tronco imediatamente à direita do Miner e derrubar a árvore inteira.", "Depois de derrubar a árvore, chame move_right() para entrar em (4, 28).", "Exemplo de código:\nmine_right()\nmove_right()")
 highlighted_commands = PackedStringArray("mine_right()", "move_right()")
 title_pt = "2. Quebrar a Madeira"
-objective_text_pt = "Quebre o bloco de madeira à sua direita, colete 1 madeira e avance para (59, 29)."
-starter_code_pt = "# Agora o Miner já está em (58, 29), bem na frente da madeira!
-# Quebre o bloco à direita e ocupe o espaço dele:
+objective_text_pt = "Derrube a árvore quebrando o tronco à sua direita, colete madeira e avance para (4, 28)."
+starter_code_pt = "# Agora o Miner já está em (3, 28), bem na frente da árvore!
+# Derrube o tronco à direita e ocupe o espaço dele em (4, 28):
 "
-hints_pt = PackedStringArray("Use minerar_direita() para quebrar o bloco imediatamente à direita do Miner.", "Depois de quebrar a madeira, chame mover_direita() para entrar em (59, 29).", "Exemplo de código:\nminerar_direita()\nmover_direita()")
+hints_pt = PackedStringArray("Use minerar_direita() para quebrar a base do tronco imediatamente à direita do Miner e derrubar a árvore inteira.", "Depois de derrubar a árvore, chame mover_direita() para entrar em (4, 28).", "Exemplo de código:\nminerar_direita()\nmover_direita()")
 highlighted_commands_pt = PackedStringArray("minerar_direita()", "mover_direita()")
 complete_immediately_on_goals = false
 use_revisit_spawn = true
-revisit_spawn_pos = Vector2i(58, 29)
+revisit_spawn_pos = Vector2i(3, 28)
 require_target_pos = true
-target_pos = Vector2i(59, 29)
+target_pos = Vector2i(4, 28)
 target_pos_tolerance = 0
 required_collected_items = {
 "wood": 1
